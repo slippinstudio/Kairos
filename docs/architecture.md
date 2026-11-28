@@ -94,7 +94,7 @@ Helper 由 Kairos 自行注册和升级，不属于 Sparkle 的运行时控制�
 
 - IP 查询：`IPQueryViewModel → IPQueryService → ipapi.is`。使用设置中已保存的 ipapi.is Key；未配置时采用匿名精简响应。服务边界分别解析匿名扁平格式和完整嵌套格式，再转换为查询结果；缺失项显示“—”，缺少完整坐标时不显示地图，不从使用地推断 ASN 注册地或 IP 类型。接口能力及额度以 [ipapi.is 官方文档](https://ipapi.is/developers.html) 为准。
 - IP 质量：`IPQualityViewModel` 调度 `UseCases/IPQuality/`，并由 `IPDataSourceService` 并行访问可用的数据提供方。IP 类型在运行时保留独立于展示译文的分类，按来源优先级选取第一个有效分类；对比数据的持久化字段语义保持不变。ipapi.is 的 VPN 字段按服务商真值契约解析，缺失或 null 保留未知，评分与风险因子共用同一解析结果；本地合成评分遵守 0–100 范围。各来源已返回的基础资料在同一次请求中保留并聚合，风险因子包含所有已支持且提供该信息的来源，不为填补字段重复请求。来源请求失败在结果页列出具体错误，全部失败则终止检测；流媒体检测的网络、解析与超时错误向上传递，不伪装成未解锁。IPinfo 按已配置 Token 选择官方接口，未配置时选择 widget，不在接口失败后自动改用另一接口。IPWHOIS 未配置 Key 时使用 `https://ipwho.is/{ip}`，配置后使用[官方 Pro 接口](https://ipwhois.io/documentation/pro) `https://ipwhois.pro/{ip}?key=…`；凭据作为独立查询参数编码。
-- ipapi.is 的 IP 查询与质量检测共享按请求身份区分的限流状态，429 后遵守服务商的 `Retry-After`，等待期间明确报错；服务商没有提供有效恢复时间时不编造期限。同一来源限流不阻断其他来源。
+- ipapi.is 的 IP 查询与质量检测共享按请求身份区分的限流状态，429 后遵守服务商的 `Retry-After`；若未提供有效恢复时间，则回退 10 分钟冷却并在等待期间明确报错（不再编造 UTC 午夜恢复时间）。同一来源限流不阻断其他来源。
 - DNS 基准：`DNSBenchmarkService` actor 直接向用户选择的 resolver 发送 UDP/53 A 记录查询。IP 质量使用的域名解析支持取消和截止时间，超时显式报告，不用阻塞解析包装成假超时。
 - 深度清理：`NetworkMaintenanceService` 会短暂断开并恢复 Wi-Fi，经 Helper 清 DNS/ARP、刷新接口和执行 `purge`，同时直接清除 Chrome/Firefox cache。该功能会中断网络并删除用户浏览器缓存，只能由明确的用户操作触发。
 
