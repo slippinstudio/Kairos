@@ -5,9 +5,12 @@ import SwiftUI
 @MainActor
 final class PopoverContentViewController<Content: View>: NSViewController {
     private let hostingController: NSHostingController<Content>
+    private let onSafeAreaInsetsChange: (() -> Void)?
+    private var lastSafeAreaInsets = NSEdgeInsets()
 
-    init(rootView: Content) {
+    init(rootView: Content, onSafeAreaInsetsChange: (() -> Void)? = nil) {
         hostingController = NSHostingController(rootView: rootView)
+        self.onSafeAreaInsetsChange = onSafeAreaInsetsChange
         // The popover owns sizing; SwiftUI must not constrain or resize its window.
         hostingController.sizingOptions = []
         // The child is already constrained to the native safe area below.
@@ -32,6 +35,34 @@ final class PopoverContentViewController<Content: View>: NSViewController {
             content.topAnchor.constraint(equalTo: safeArea.topAnchor),
             content.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor)
         ])
+    }
+
+    override func viewDidDisappear() {
+        super.viewDidDisappear()
+        // NSPopover detaches the view when closed without triggering a final layout pass.
+        lastSafeAreaInsets = NSEdgeInsets()
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        notifySafeAreaInsetsIfChanged()
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        notifySafeAreaInsetsIfChanged()
+    }
+
+    private func notifySafeAreaInsetsIfChanged() {
+        guard view.window != nil else { return }
+        let insets = view.safeAreaInsets
+        if insets.top != lastSafeAreaInsets.top
+            || insets.bottom != lastSafeAreaInsets.bottom
+            || insets.left != lastSafeAreaInsets.left
+            || insets.right != lastSafeAreaInsets.right {
+            lastSafeAreaInsets = insets
+            onSafeAreaInsetsChange?()
+        }
     }
 }
 

@@ -142,23 +142,29 @@ class StreamingTestUseCase {
                 throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "HTTP \(httpResponse.statusCode)"])
             }
 
-            // 4. 检查状态码
+            // 4. 检查状态码（禁止响应被降级为明文 HTTP）
             if httpResponse.statusCode == 200 {
+                guard !data.isEmpty,
+                      httpResponse.url?.scheme?.lowercased() != "http" else {
+                    return Self.failedStatus
+                }
+                let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
+
                 // 5. 检查是否被阻止
-                if let keywords = blockedKeywords,
-                   let html = String(data: data, encoding: .utf8) {
-                    for keyword in keywords {
-                        if html.contains(keyword) {
-                            return Self.failedStatus
-                        }
+                if let keywords = blockedKeywords {
+                    guard let html else { return Self.failedStatus }
+                    for keyword in keywords where html.localizedCaseInsensitiveContains(keyword) {
+                        return Self.failedStatus
                     }
                 }
 
-                // 6. 尝试提取区域
+                // 6. 尝试提取区域；若该服务要求提取区域却未命中，避免将通用 200 页面误判为可用
                 var region: String?
-                if let pattern = regionPattern,
-                   let html = String(data: data, encoding: .utf8) {
-                    region = extractRegion(from: html, pattern: pattern)
+                if let pattern = regionPattern {
+                    guard let html, let extracted = extractRegion(from: html, pattern: pattern) else {
+                        return Self.failedStatus
+                    }
+                    region = extracted
                 }
 
                 return StreamingStatus(

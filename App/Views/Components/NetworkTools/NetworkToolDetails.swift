@@ -111,7 +111,9 @@ struct DNSToolDetail: View {
                             .foregroundStyle(.white.opacity(0.72))
                             .monospacedDigit()
                     } else {
-                        Text("准备中...").font(.caption)
+                        Text("准备中...")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.72))
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: DesignSystem.Input.height)
@@ -128,7 +130,13 @@ struct DNSToolDetail: View {
                         action: viewModel.startTest
                     )
                     .onChange(of: viewModel.dnsServer) { _, _ in
+                        viewModel.errorMessage = nil
                         if viewModel.state == .result { viewModel.resetTest() }
+                    }
+                    if let error = viewModel.errorMessage {
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(.red)
                     }
                     if viewModel.state == .result {
                         ScrollView(.horizontal) {

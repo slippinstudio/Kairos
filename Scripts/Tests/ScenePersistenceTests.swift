@@ -191,11 +191,13 @@ struct ScenePersistenceTests {
             invalid.secondaryDNS = value
             try invalidScenes(dns: [invalid], field: "dnsControlScenes[0].secondaryDNS")
         }
-        var validIPv6 = dnsScene
-        validIPv6.routerIP = "fe80::1"
-        validIPv6.primaryDNS = "2606:4700:4700::1111"
-        validIPv6.secondaryDNS = "2001:4860:4860::8888"
-        _ = try KairosExportData(appControlScenes: [scene], dnsControlScenes: [validIPv6],
+        var invalidGateway = dnsScene
+        invalidGateway.routerIP = "fe80::1"
+        try invalidScenes(dns: [invalidGateway], field: "dnsControlScenes[0].routerIP")
+        var validIPv6DNS = dnsScene
+        validIPv6DNS.primaryDNS = "2606:4700:4700::1111"
+        validIPv6DNS.secondaryDNS = "2001:4860:4860::8888"
+        _ = try KairosExportData(appControlScenes: [scene], dnsControlScenes: [validIPv6DNS],
             apiKeys: APIKeyExportData(from: manager), mihomoConfig: .default).normalizedScenes()
         let optionalDNS = try SceneValidation.dnsControl(name: dnsScene.name, routerIP: dnsScene.routerIP,
             routerMAC: dnsScene.routerMAC, primaryDNS: dnsScene.primaryDNS, secondaryDNS: "").get()

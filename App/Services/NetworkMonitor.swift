@@ -51,7 +51,15 @@ final class NetworkMonitor {
         }
     }
 
+    nonisolated enum DNSApplicationStatus: Equatable, Sendable {
+        case idle
+        case applying
+        case applied
+        case failed(String)
+    }
+
     private(set) var gatewayIdentity: GatewayIdentity = .refreshing
+    private(set) var dnsApplicationStatus: DNSApplicationStatus = .idle
     var currentRouterIP: String {
         switch gatewayIdentity {
         case let .confirmed(ip, _): ip
@@ -74,6 +82,7 @@ final class NetworkMonitor {
     private var networkUpdateTask: Task<Void, Never>?
     private var pathStatus: NWPath.Status?
     private var helperStatusObserver: NSObjectProtocol?
+    private var accessibilityObserver: NSObjectProtocol?
     private var scenes: [NetworkScene] = []
     private var dnsScenes: [DNSScene] = []
     private(set) var currentMatchedDNSScene: DNSScene?
@@ -225,6 +234,16 @@ final class NetworkMonitor {
             }
         }
 
+        accessibilityObserver = NotificationCenter.default.addObserver(
+            forName: .kairosAccessibilityDidGrant,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.requestSceneMatch(triggeredByNetworkChange: false)
+            }
+        }
+
         AppLogger.info("✅ 网络监控已启动")
     }
 
@@ -242,9 +261,14 @@ final class NetworkMonitor {
         sceneMatchRevision += 1
         _ = dnsApplicationState.update(nil)
         currentMatchedDNSScene = nil
+        dnsApplicationStatus = .idle
         if let helperStatusObserver {
             NotificationCenter.default.removeObserver(helperStatusObserver)
             self.helperStatusObserver = nil
+        }
+        if let accessibilityObserver {
+            NotificationCenter.default.removeObserver(accessibilityObserver)
+            self.accessibilityObserver = nil
         }
         // A sent launch/quit request cannot be withdrawn; retain its receipt, then stop the stale plan.
         sceneMatchRetryTask?.cancel()
@@ -252,6 +276,7 @@ final class NetworkMonitor {
         hasPendingSceneMatch = false
         pendingSceneMatchTriggeredByNetworkChange = false
         pendingAppsToLaunch.removeAll()
+        appControlService.clearPendingTerminations()
 
         AppLogger.info("✅ 网络监控已停止")
     }
@@ -290,6 +315,7 @@ final class NetworkMonitor {
         sceneMatchRevision += 1
         _ = dnsApplicationState.update(nil)
         currentMatchedDNSScene = nil
+        dnsApplicationStatus = .idle
         sceneMatchRetryTask?.cancel()
         sceneMatchRetryTask = nil
 
@@ -429,29 +455,41 @@ final class NetworkMonitor {
             return
         }
         matchedScenes = newMatches
-        let controlled: [String: AppControlApplication]
-        do {
-            var resolved: [String: AppControlApplication] = [:]
-            for reference in Set(newMatches.flatMap(\.controlApps)).sorted() {
-                let application = try appControlService.resolve(reference)
-                resolved[application.bundleIdentifier] = application
-            }
-            controlled = resolved
-        } catch {
-            // Unknown identity must not be mistaken for an app that is no longer controlled.
-            AppLogger.error("无法解析场景应用，已停止本次控制", error: error)
-            pendingAppsToLaunch.removeAll()
-            Toast.error(error.localizedDescription)
-            return
-        }
-        let controlledIDs = Set(controlled.keys)
-        pendingAppsToLaunch.subtract(controlledIDs)
-        appControlState.resetRestorationAttempts(controlledIDs: controlledIDs)
-
+        var controlled: [String: AppControlApplication] = [:]
         var quitSuccessApps: [String] = []
         var quitFailedApps: [String] = []
         var launchSuccessApps: [String] = []
         var launchFailedApps: [String] = []
+        var resolutionErrors: [String] = []
+        var unresolvedProtectedIDs: Set<String> = []
+
+        for reference in Set(newMatches.flatMap(\.controlApps)).sorted() {
+            do {
+                let application = try appControlService.resolve(reference)
+                controlled[application.bundleIdentifier] = application
+            } catch {
+                // Unknown identity must not cause an active scene's closed app to be restored.
+                AppLogger.error("无法解析场景应用: \(reference)", error: error)
+                resolutionErrors.append(error.localizedDescription)
+                quitFailedApps.append(AppControlPresentation.name(for: reference))
+                let expandedPath = URL(fileURLWithPath: (reference as NSString).expandingTildeInPath).standardizedFileURL.path
+                for (bundleID, closedApp) in appControlState.closedApplications {
+                    if bundleID == reference ||
+                        closedApp.name == reference ||
+                        closedApp.url.lastPathComponent == reference ||
+                        closedApp.url.standardizedFileURL.path == expandedPath {
+                        unresolvedProtectedIDs.insert(bundleID)
+                    }
+                }
+            }
+        }
+        if !resolutionErrors.isEmpty {
+            Toast.error(resolutionErrors.joined(separator: "\n"))
+        }
+
+        let controlledIDs = Set(controlled.keys)
+        pendingAppsToLaunch.subtract(controlledIDs.union(unresolvedProtectedIDs))
+        appControlState.resetRestorationAttempts(controlledIDs: controlledIDs)
 
         for application in controlled.values.sorted(by: { $0.bundleIdentifier < $1.bundleIdentifier }) {
             guard !Task.isCancelled, revision == sceneMatchRevision else { return }
@@ -482,7 +520,7 @@ final class NetworkMonitor {
             guard !Task.isCancelled, revision == sceneMatchRevision else { return }
         }
 
-        for application in appControlState.applicationsToRestore(controlledIDs: controlledIDs) {
+        for application in appControlState.applicationsToRestore(controlledIDs: controlledIDs.union(unresolvedProtectedIDs)) {
             guard !Task.isCancelled, revision == sceneMatchRevision else { return }
             let identifier = application.bundleIdentifier
             do {
@@ -607,8 +645,17 @@ final class NetworkMonitor {
 
     // MARK: - Private Methods - DNS Scene Matching
 
+    func retryCurrentDNSScene() {
+        checkAndHandleDNSSceneMatch()
+    }
+
     private func checkAndHandleDNSSceneMatch() {
-        guard case let .confirmed(ip, mac) = gatewayIdentity else { return }
+        guard case let .confirmed(ip, mac) = gatewayIdentity else {
+            currentMatchedDNSScene = nil
+            _ = dnsApplicationState.update(nil)
+            dnsApplicationStatus = .idle
+            return
+        }
         currentMatchedDNSScene = dnsSceneMatchingEngine.matchDNSScene(
             routerIP: ip,
             routerMAC: mac,
@@ -626,11 +673,16 @@ final class NetworkMonitor {
         }
         if let pending = dnsApplicationState.update(configuration) {
             applyDNSConfiguration(pending)
+        } else if configuration == nil {
+            dnsApplicationStatus = .idle
+        } else if dnsApplicationState.inFlight == nil, dnsApplicationState.applied == configuration {
+            dnsApplicationStatus = .applied
         }
     }
 
     private func applyDNSConfiguration(_ configuration: DNSSceneApplicationState.Configuration) {
         let revision = dnsApplicationState.revision
+        dnsApplicationStatus = .applying
         Task { @MainActor in
             var failures: [String] = []
             for interface in configuration.interfaces {
@@ -648,13 +700,19 @@ final class NetworkMonitor {
                     failures.append("\(interface): \(result.1 ?? L10n.string("无法应用 DNS 配置更改"))")
                 }
             }
+            let isCurrent = dnsApplicationState.canContinue(configuration, revision: revision)
             if !failures.isEmpty {
                 let message = failures.joined(separator: "\n")
                 AppLogger.error(message)
                 ToastManager.shared.show(message, type: .error)
             }
-            if let pending = dnsApplicationState.finish(configuration, succeeded: failures.isEmpty && dnsApplicationState.canContinue(configuration, revision: revision)) {
+            let pending = dnsApplicationState.finish(configuration, succeeded: failures.isEmpty && isCurrent)
+            if let pending {
                 applyDNSConfiguration(pending)
+            } else if isCurrent {
+                dnsApplicationStatus = failures.isEmpty ? .applied : .failed(failures.joined(separator: "\n"))
+            } else if currentMatchedDNSScene == nil || dnsApplicationState.desired == nil {
+                dnsApplicationStatus = .idle
             }
         }
     }

@@ -36,6 +36,9 @@ final class DNSTestViewModel {
     /// DNS 服务器地址
     var dnsServer: String = ""
 
+    /// 输入校验错误提示
+    var errorMessage: String?
+
     /// 当前测试进度
     var currentProgress: DNSTestProgress?
 
@@ -62,12 +65,20 @@ final class DNSTestViewModel {
     /// 开始测试
     func startTest() {
         guard state != .testing else { return }
-        let server = dnsServer.trimmingCharacters(in: .whitespaces)
+        let server = dnsServer.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !server.isEmpty else {
             AppLogger.warning("DNS 服务器地址为空，无法开始测试")
             return
         }
+
+        guard NetworkValidator.isValidIP(server) else {
+            errorMessage = L10n.string("DNS 地址格式不正确")
+            AppLogger.warning("DNS 服务器地址格式无效: \(server)")
+            return
+        }
+
+        errorMessage = nil
 
         // 切换到测试状态
         state = .testing
@@ -115,6 +126,7 @@ final class DNSTestViewModel {
 
         // 重置UI状态
         state = .input
+        errorMessage = nil
         currentProgress = nil
         results = []
         AppLogger.info("用户取消了 DNS 测试")
@@ -125,6 +137,7 @@ final class DNSTestViewModel {
         testTask?.cancel()
         testTask = nil
         state = .input
+        errorMessage = nil
         currentProgress = nil
         results = []
     }

@@ -49,11 +49,6 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     func configure() {
         center.delegate = self
         AppLogger.info("通知中心 Delegate 已设置")
-
-        // 获取当前授权状态
-        Task {
-            await updateAuthorizationStatus()
-        }
     }
 
     // MARK: - Authorization
@@ -134,7 +129,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         body: String,
         interruptionLevel: UNNotificationInterruptionLevel = .active
     ) async {
-        // 检查授权状态
+        // Refresh status on demand so changes in System Settings take effect without relaunching.
+        await updateAuthorizationStatus()
         guard isAuthorized else {
             AppLogger.warning("通知未授权，无法发送: \(title)")
             return

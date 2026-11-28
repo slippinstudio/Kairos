@@ -496,6 +496,17 @@ const translations = [
   ['确认深度清理', 'Confirm Deep Clean', '确认深度清理', '確認深度清理'],
   ['继续清理', 'Continue', '继续清理', '繼續清理'],
   ['深度清理将短暂断开并恢复 Wi-Fi 连接，同时删除 Chrome 与 Firefox 的浏览器缓存，是否继续？', 'Deep clean will briefly disconnect and restore Wi-Fi, and delete browser caches for Chrome and Firefox. Do you want to continue?', '深度清理将短暂断开并恢复 Wi-Fi 连接，同时删除 Chrome 与 Firefox 的浏览器缓存，是否继续？', '深度清理將短暫中斷並恢復 Wi-Fi 連線，同時刪除 Chrome 與 Firefox 的瀏覽器快取，是否繼續？'],
+  ['返回', 'Back', '返回', '返回'],
+  ['当前存在未保存的配置修改，立即重启将丢失这些修改。', 'You have unsaved configuration changes that will be lost if you restart now.', '当前存在未保存的配置修改，立即重启将丢失这些修改。', '目前有尚未儲存的設定變更，立即重新啟動將會遺失這些變更。'],
+  ['场景文件 %@ 包含重复场景 ID', 'Scene file %@ contains duplicate scene IDs', '场景文件 %@ 包含重复场景 ID', '場景檔案 %@ 包含重複的場景 ID'],
+  ['不能控制 Kairos 自身', 'Kairos cannot control itself', '不能控制 Kairos 自身', '無法控制 Kairos 本身'],
+  ['删除场景', 'Delete Scene', '删除场景', '刪除場景'],
+  ['确定要删除场景「%@」吗？', 'Are you sure you want to delete scene “%@”?', '确定要删除场景「%@」吗？', '確定要刪除場景「%@」嗎？'],
+  ['填入当前路由器', 'Use Current Router', '填入当前路由器', '填入目前路由器'],
+  ['已被同网关优先场景覆盖，当前不会生效', 'Overridden by an earlier rule for the same gateway', '已被同网关优先场景覆盖，当前不会生效', '已被相同閘道的較高優先順序場景覆蓋，目前不會生效'],
+  ['正在应用 DNS...', 'Applying DNS…', '正在应用 DNS...', '正在套用 DNS…'],
+  ['已应用当前 DNS', 'Current DNS Applied', '已应用当前 DNS', '已套用目前 DNS'],
+  ['点击关闭提示', 'Click to dismiss', '点击关闭提示', '點擊關閉提示'],
 ];
 
 const stateTranslations = [

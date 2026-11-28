@@ -26,13 +26,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func startNetworkMonitoring() {
         Task { @MainActor in
+            var scenes: [NetworkScene] = []
+            var dnsScenes: [DNSScene] = []
+            var loadErrors: [String] = []
+
             do {
-                let scenes = try SceneStorage.loadScenes()
-                let dnsScenes = try DNSSceneStorage.shared.loadScenes()
-                networkMonitor.startMonitoring(scenes: scenes, dnsScenes: dnsScenes)
+                scenes = try SceneStorage.loadScenes()
             } catch {
-                AppLogger.error("加载场景失败，网络自动化未启动", error: error)
-                Toast.error(error.localizedDescription)
+                AppLogger.error("加载应用控制场景失败", error: error)
+                loadErrors.append(error.localizedDescription)
+            }
+
+            do {
+                dnsScenes = try DNSSceneStorage.shared.loadScenes()
+            } catch {
+                AppLogger.error("加载 DNS 场景失败", error: error)
+                loadErrors.append(error.localizedDescription)
+            }
+
+            networkMonitor.startMonitoring(scenes: scenes, dnsScenes: dnsScenes)
+            if !loadErrors.isEmpty {
+                Toast.error(loadErrors.joined(separator: "\n"))
             }
         }
     }
@@ -66,7 +80,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .environment(networkToolsViewModel)
             .environment(WindowCoordinator.shared)
         WindowCoordinator.shared.configurePopover(
-            contentViewController: PopoverContentViewController(rootView: content),
+            contentViewController: PopoverContentViewController(rootView: content) {
+                WindowCoordinator.shared.handleSafeAreaInsetsChange()
+            },
             anchor: statusBarController.button
         )
         startNetworkMonitoring()

@@ -23,14 +23,19 @@ final class WindowCoordinator: NSObject, NSPopoverDelegate {
     private(set) var maximumContentHeight = DesignSystem.Window.minimumHeight
     private(set) var maximumDetailHeight = DesignSystem.Window.minimumHeight * 0.6
 
+    private final class MonitorBox: @unchecked Sendable {
+        nonisolated(unsafe) var localMonitor: Any?
+        nonisolated(unsafe) var globalMonitor: Any?
+    }
+
     @ObservationIgnored private let popover: NSPopover
     @ObservationIgnored private weak var anchor: NSView?
     @ObservationIgnored private var pendingVisibility: Bool?
     @ObservationIgnored private var requestedWidth = DesignSystem.Window.width
     @ObservationIgnored private var requestedHeight = DesignSystem.Window.minimumHeight
-    @ObservationIgnored private var localMonitor: Any?
-    @ObservationIgnored private var globalMonitor: Any?
+    @ObservationIgnored private let monitors = MonitorBox()
     @ObservationIgnored private var isTrackingMenu = false
+    @ObservationIgnored private var lastMenuEndedAt: ContinuousClock.Instant?
 
     private init(popover: NSPopover) {
         self.popover = popover
@@ -43,6 +48,13 @@ final class WindowCoordinator: NSObject, NSPopoverDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(menuDidEndTracking), name: NSMenu.didEndTrackingNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(screenParametersDidChange), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(anchorScreenDidChange), name: NSWindow.didChangeScreenNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(applicationDidResignActive), name: NSApplication.didResignActiveNotification, object: nil)
+    }
+
+    deinit {
+        if let localMonitor = monitors.localMonitor { NSEvent.removeMonitor(localMonitor) }
+        if let globalMonitor = monitors.globalMonitor { NSEvent.removeMonitor(globalMonitor) }
+        NotificationCenter.default.removeObserver(self)
     }
 
     static func forPreview() -> WindowCoordinator {
@@ -85,8 +97,11 @@ final class WindowCoordinator: NSObject, NSPopoverDelegate {
             return
         }
         updateContentSize()
-        guard !popover.isShown else { return }
         NSApp.activate()
+        if popover.isShown {
+            popover.contentViewController?.view.window?.makeKey()
+            return
+        }
         popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
@@ -157,6 +172,11 @@ final class WindowCoordinator: NSObject, NSPopoverDelegate {
         }
     }
 
+    func handleSafeAreaInsetsChange() {
+        guard popover.isShown else { return }
+        updateContentSize()
+    }
+
     func popoverWillShow(_ notification: Notification) {
         // Native safe-area insets become available once AppKit attaches the content view.
         updateContentSize()
@@ -168,11 +188,12 @@ final class WindowCoordinator: NSObject, NSPopoverDelegate {
 
     private func startMonitoring() {
         stopMonitoring()
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
+        monitors.localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
             guard let self else { return event }
             if self.hasSystemDialog { return event }
             if event.type == .keyDown {
-                if event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "q" {
+                if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+                   event.charactersIgnoringModifiers?.lowercased() == "q" {
                     self.hideMainWindow()
                     return nil
                 }
@@ -184,16 +205,25 @@ final class WindowCoordinator: NSObject, NSPopoverDelegate {
             self.hideMainWindow()
             return event
         }
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, !self.hasSystemDialog else { return }
+        monitors.globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard let self, !self.shouldPreservePopoverOnOutsideClick() else { return }
+            Task { @MainActor [weak self] in
+                guard let self, !self.shouldPreservePopoverOnOutsideClick() else { return }
                 self.hideMainWindow()
             }
         }
     }
 
     @objc private func menuDidBeginTracking(_ notification: Notification) { isTrackingMenu = true }
-    @objc private func menuDidEndTracking(_ notification: Notification) { isTrackingMenu = false }
+    @objc private func menuDidEndTracking(_ notification: Notification) {
+        isTrackingMenu = false
+        lastMenuEndedAt = ContinuousClock.now
+    }
+
+    @objc private func applicationDidResignActive(_ notification: Notification) {
+        guard popover.isShown, !shouldPreservePopoverOnOutsideClick() else { return }
+        hideMainWindow()
+    }
 
     @objc private func screenParametersDidChange(_ notification: Notification) {
         updateContentSize()
@@ -202,6 +232,14 @@ final class WindowCoordinator: NSObject, NSPopoverDelegate {
     @objc private func anchorScreenDidChange(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === anchor?.window else { return }
         updateContentSize()
+    }
+
+    private func shouldPreservePopoverOnOutsideClick() -> Bool {
+        if hasSystemDialog { return true }
+        if let lastMenuEndedAt, ContinuousClock.now - lastMenuEndedAt < .milliseconds(250) {
+            return true
+        }
+        return false
     }
 
     private var hasSystemDialog: Bool {
@@ -219,9 +257,9 @@ final class WindowCoordinator: NSObject, NSPopoverDelegate {
     }
 
     private func stopMonitoring() {
-        if let localMonitor { NSEvent.removeMonitor(localMonitor) }
-        if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
-        localMonitor = nil
-        globalMonitor = nil
+        if let localMonitor = monitors.localMonitor { NSEvent.removeMonitor(localMonitor) }
+        if let globalMonitor = monitors.globalMonitor { NSEvent.removeMonitor(globalMonitor) }
+        monitors.localMonitor = nil
+        monitors.globalMonitor = nil
     }
 }

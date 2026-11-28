@@ -2,21 +2,35 @@ import SwiftUI
 
 struct ContentView: View {
     @Environment(WindowCoordinator.self) private var windowCoordinator
+    @State private var appSceneDraft: AppSceneEditorDraft?
+    @State private var dnsSceneDraft: DNSSceneEditorDraft?
+    @State private var exitHandler = PopoverExitHandler()
 
     var body: some View {
         selectedContent
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
             .buttonBorderShape(.capsule)
-            .overlay(alignment: .top) { ToastOverlay().padding(.top, 8) }
-            .onExitCommand { windowCoordinator.hideMainWindow() }
+            .environment(\.popoverExitHandler, exitHandler)
+            .overlay(alignment: .top) {
+                ToastOverlay().padding(.top, PopoverPageHeader<EmptyView>.height + 8)
+            }
+            .onExitCommand {
+                if !exitHandler.handleExit() {
+                    windowCoordinator.hideMainWindow()
+                }
+            }
     }
 
     @ViewBuilder
     private var selectedContent: some View {
         switch windowCoordinator.selectedTab {
         case 6:
-            NetworkMonitorView(sceneType: .dnsControl)
+            NetworkMonitorView(
+                sceneType: .dnsControl,
+                appSceneDraft: $appSceneDraft,
+                dnsSceneDraft: $dnsSceneDraft
+            )
         case 1:
             NetworkToolsView()
         case 4:
@@ -25,7 +39,11 @@ struct ContentView: View {
             AboutView()
                 .safeAreaInset(edge: .top, spacing: 0) { PopoverNavigationBar { EmptyView() } }
         default:
-            NetworkMonitorView(sceneType: .appControl)
+            NetworkMonitorView(
+                sceneType: .appControl,
+                appSceneDraft: $appSceneDraft,
+                dnsSceneDraft: $dnsSceneDraft
+            )
         }
     }
 }

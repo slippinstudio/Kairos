@@ -117,7 +117,11 @@ struct SettingsView: View {
             }
             Button("language.restart.later", role: .cancel) {}
         } message: {
-            Text("language.restart.message")
+            if settingsViewModel.hasChanges {
+                Text("当前存在未保存的配置修改，立即重启将丢失这些修改。")
+            } else {
+                Text("language.restart.message")
+            }
         }
     }
 

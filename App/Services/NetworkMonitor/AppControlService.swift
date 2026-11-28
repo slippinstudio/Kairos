@@ -53,6 +53,10 @@ final class AppControlService {
               let identifier = bundle.bundleIdentifier, !identifier.isEmpty else {
             throw AppControlError.invalidApplication(url.path)
         }
+        if let selfIdentifier = Bundle.main.bundleIdentifier, !selfIdentifier.isEmpty,
+           identifier == selfIdentifier {
+            throw AppControlError.cannotControlSelf
+        }
         return AppControlApplication(bundleIdentifier: identifier, url: url, name: url.deletingPathExtension().lastPathComponent)
     }
 
@@ -77,6 +81,10 @@ final class AppControlService {
 
     func quit(_ application: AppControlApplication, shouldContinue: () -> Bool) async throws -> AppControlQuitOutcome {
         try Task.checkCancellation()
+        if let selfIdentifier = Bundle.main.bundleIdentifier, !selfIdentifier.isEmpty,
+           application.matches(bundleIdentifier: selfIdentifier) {
+            throw AppControlError.cannotControlSelf
+        }
         let running = runningApplications().filter {
             application.matches(bundleIdentifier: $0.bundleIdentifier) && !$0.isTerminated
         }
@@ -150,12 +158,19 @@ final class AppControlService {
     }
 
     private func confirmDelayedTermination(_ processIdentifier: Int32) {
-        guard let application = pendingTerminations.confirm(processIdentifier: processIdentifier) else { return }
+        let application = pendingTerminations.confirm(processIdentifier: processIdentifier)
         if pendingTerminations.isEmpty {
             delayedTerminationObservation?.finish(.success(()))
             delayedTerminationObservation = nil
         }
+        guard let application else { return }
         onDelayedTermination?(application)
+    }
+
+    func clearPendingTerminations() {
+        pendingTerminations.clear()
+        delayedTerminationObservation?.finish(.failure(CancellationError()))
+        delayedTerminationObservation = nil
     }
 
     deinit {
@@ -187,6 +202,7 @@ enum AppControlError: LocalizedError {
     case applicationNotFound(String)
     case ambiguousApplication(String)
     case invalidApplication(String)
+    case cannotControlSelf
     case permissionDenied
     case terminationRejected(String)
     case terminationTimeout(String)
@@ -196,6 +212,7 @@ enum AppControlError: LocalizedError {
         case .applicationNotFound(let name): L10n.format("找不到应用：%@", name)
         case .ambiguousApplication(let name): L10n.format("存在多个同名应用，请使用应用路径或 Bundle ID：%@", name)
         case .invalidApplication(let path): L10n.format("无法读取应用身份：%@", path)
+        case .cannotControlSelf: L10n.string("不能控制 Kairos 自身")
         case .permissionDenied: L10n.string("缺少辅助功能权限")
         case .terminationRejected(let name): L10n.format("应用拒绝退出：%@", name)
         case .terminationTimeout(let name): L10n.format("等待应用退出超时：%@", name)

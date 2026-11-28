@@ -143,25 +143,25 @@ final class IPDataSourceService: Sendable {
             // ========== 有免费 API 的数据源 ==========
 
             // 1. IPinfo (优先付费 API，否则免费 widget)
-            let ipinfoToken = apiKeyManager.hasIPinfoToken ? apiKeyManager.ipinfoToken : nil
+            let ipinfoToken = apiKeyManager.hasIPinfoToken ? Self.normalizedSecret(apiKeyManager.ipinfoToken) : nil
             group.addTask {
                 await self.fetchIPinfo(ip: ip, token: ipinfoToken)
             }
 
             // 2. ipapi.is (优先付费 API，否则免费 API)
-            let ipapiKey = apiKeyManager.hasIPAPIKey ? apiKeyManager.ipapiKey : nil
+            let ipapiKey = apiKeyManager.hasIPAPIKey ? Self.normalizedSecret(apiKeyManager.ipapiKey) : nil
             group.addTask {
                 await self.fetchIPAPI(ip: ip, apiKey: ipapiKey)
             }
 
             // 3. DB-IP (优先付费 API，否则免费 API)
-            let dbipKey = apiKeyManager.hasDBIPKey ? apiKeyManager.dbipKey : nil
+            let dbipKey = apiKeyManager.hasDBIPKey ? Self.normalizedSecret(apiKeyManager.dbipKey) : nil
             group.addTask {
                 await self.fetchDBIP(ip: ip, apiKey: dbipKey)
             }
 
             // 4. IPWHOIS (优先付费 API，否则免费 API)
-            let ipwhoisKey = apiKeyManager.hasIPWHOISKey ? apiKeyManager.ipwhoisKey : nil
+            let ipwhoisKey = apiKeyManager.hasIPWHOISKey ? Self.normalizedSecret(apiKeyManager.ipwhoisKey) : nil
             group.addTask {
                 await self.fetchIPWHOIS(ip: ip, apiKey: ipwhoisKey)
             }
@@ -169,8 +169,7 @@ final class IPDataSourceService: Sendable {
             // ========== 纯付费数据源 ==========
 
             // 5. AbuseIPDB
-            if apiKeyManager.hasAbuseIPDBKey {
-                let key = apiKeyManager.abuseipdbKey
+            if apiKeyManager.hasAbuseIPDBKey, let key = Self.normalizedSecret(apiKeyManager.abuseipdbKey) {
                 group.addTask {
                     await self.fetchAbuseIPDB(ip: ip, apiKey: key)
                 }
@@ -179,8 +178,7 @@ final class IPDataSourceService: Sendable {
             }
 
             // 6. IP2Location
-            if apiKeyManager.hasIP2LocationKey {
-                let key = apiKeyManager.ip2locationKey
+            if apiKeyManager.hasIP2LocationKey, let key = Self.normalizedSecret(apiKeyManager.ip2locationKey) {
                 group.addTask {
                     await self.fetchIP2Location(ip: ip, apiKey: key)
                 }
@@ -189,8 +187,7 @@ final class IPDataSourceService: Sendable {
             }
 
             // 7. ipregistry
-            if apiKeyManager.hasIPRegistryKey {
-                let key = apiKeyManager.ipregistryKey
+            if apiKeyManager.hasIPRegistryKey, let key = Self.normalizedSecret(apiKeyManager.ipregistryKey) {
                 group.addTask {
                     await self.fetchIPRegistry(ip: ip, apiKey: key)
                 }
@@ -286,6 +283,28 @@ final class IPDataSourceService: Sendable {
         }
     }
 
+    private static let pathSegmentAllowedCharacters: CharacterSet = {
+        var set = CharacterSet.urlPathAllowed
+        set.remove(charactersIn: "/?#")
+        return set
+    }()
+
+    private static func normalizedSecret(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func encodedPathSegment(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != ".",
+              trimmed != "..",
+              !trimmed.contains("/") else {
+            return nil
+        }
+        return trimmed.addingPercentEncoding(withAllowedCharacters: pathSegmentAllowedCharacters)
+    }
+
     // MARK: - DB-IP
 
     /// 获取 DB-IP 数据
@@ -293,16 +312,19 @@ final class IPDataSourceService: Sendable {
     /// - 无 API Key: 使用免费 API (基础数据)
     private func fetchDBIP(ip: String, apiKey: String?) async -> DataSourceResult {
         let usedPaidAPI = apiKey != nil
-        let urlString: String
+        let segment = apiKey.flatMap(Self.encodedPathSegment)
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "api.db-ip.com"
 
-        if let apiKey = apiKey {
-            urlString = "https://api.db-ip.com/v2/\(apiKey)/\(ip)"
-        } else {
-            // 免费 API 也需要使用 HTTPS
-            urlString = "https://api.db-ip.com/v2/free/\(ip)"
+        guard let ipSegment = Self.encodedPathSegment(ip),
+              let pathTier = usedPaidAPI ? segment : "free" else {
+            return DataSourceResult(source: .dbip, ipType: nil, riskScore: nil, riskFactors: nil,
+                                    error: URLError(.badURL), skipped: false, usedPaidAPI: usedPaidAPI)
         }
+        components.percentEncodedPath = "/v2/\(pathTier)/\(ipSegment)"
 
-        guard let url = URL(string: urlString) else {
+        guard let url = components.url else {
             return DataSourceResult(source: .dbip, ipType: nil, riskScore: nil, riskFactors: nil,
                                     error: URLError(.badURL), skipped: false, usedPaidAPI: usedPaidAPI)
         }
@@ -386,8 +408,12 @@ final class IPDataSourceService: Sendable {
 
     /// 获取 AbuseIPDB 数据
     private func fetchAbuseIPDB(ip: String, apiKey: String) async -> DataSourceResult {
-        let urlString = "https://api.abuseipdb.com/api/v2/check?ipAddress=\(ip)"
-        guard let url = URL(string: urlString) else {
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "api.abuseipdb.com"
+        components.path = "/api/v2/check"
+        components.queryItems = [URLQueryItem(name: "ipAddress", value: ip)]
+        guard let url = components.url else {
             return DataSourceResult(source: .abuseipdb, ipType: nil, riskScore: nil, riskFactors: nil,
                                     error: URLError(.badURL), skipped: false, usedPaidAPI: true)
         }
@@ -424,8 +450,15 @@ final class IPDataSourceService: Sendable {
 
     /// 获取 IP2Location 数据
     private func fetchIP2Location(ip: String, apiKey: String) async -> DataSourceResult {
-        let urlString = "https://api.ip2location.io/?key=\(apiKey)&ip=\(ip)"
-        guard let url = URL(string: urlString) else {
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "api.ip2location.io"
+        components.path = "/"
+        components.queryItems = [
+            URLQueryItem(name: "key", value: apiKey),
+            URLQueryItem(name: "ip", value: ip)
+        ]
+        guard let url = components.url else {
             return DataSourceResult(source: .ip2location, ipType: nil, riskScore: nil, riskFactors: nil,
                                     error: URLError(.badURL), skipped: false, usedPaidAPI: true)
         }
@@ -458,8 +491,16 @@ final class IPDataSourceService: Sendable {
 
     /// 获取 ipregistry 数据
     private func fetchIPRegistry(ip: String, apiKey: String) async -> DataSourceResult {
-        let urlString = "https://api.ipregistry.co/\(ip)?key=\(apiKey)"
-        guard let url = URL(string: urlString) else {
+        guard let ipSegment = Self.encodedPathSegment(ip) else {
+            return DataSourceResult(source: .ipregistry, ipType: nil, riskScore: nil, riskFactors: nil,
+                                    error: URLError(.badURL), skipped: false, usedPaidAPI: true)
+        }
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "api.ipregistry.co"
+        components.percentEncodedPath = "/\(ipSegment)"
+        components.queryItems = [URLQueryItem(name: "key", value: apiKey)]
+        guard let url = components.url else {
             return DataSourceResult(source: .ipregistry, ipType: nil, riskScore: nil, riskFactors: nil,
                                     error: URLError(.badURL), skipped: false, usedPaidAPI: true)
         }

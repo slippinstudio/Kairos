@@ -162,7 +162,7 @@ actor DNSBenchmarkService {
                     guard let connection else { return }
                     switch state {
                     case .ready:
-                        let startTime = CFAbsoluteTimeGetCurrent()
+                        let startTime = ContinuousClock.now
 
                         connection.send(content: query, completion: .contentProcessed { error in
                             if let error {
@@ -180,7 +180,12 @@ actor DNSBenchmarkService {
                                     return
                                 }
 
-                                let elapsed = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
+                                let duration = startTime.duration(to: .now)
+                                let elapsed = max(
+                                    0,
+                                    Int(duration.components.seconds * 1000) +
+                                        Int(duration.components.attoseconds / 1_000_000_000_000_000)
+                                )
                                 let isValid = Self.validateDNSResponse(
                                     data,
                                     transactionID: transactionID
@@ -298,6 +303,7 @@ actor DNSBenchmarkService {
             data.append(contentsOf: bytes)
         }
         data.append(0)
+        guard data.count <= 255 else { return nil }
         return data
     }
 
@@ -316,6 +322,7 @@ actor DNSBenchmarkService {
                 return currentOffset + 2
             }
 
+            guard (length & 0xC0) == 0 else { return nil }
             let labelLength = Int(length)
             currentOffset += 1
 

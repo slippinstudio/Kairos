@@ -10,11 +10,15 @@ import SwiftUI
 struct DNSSceneCard: View {
     @Binding var scene: DNSScene
     let isMatched: Bool
+    var isShadowed: Bool = false
+    var applicationStatus: NetworkMonitor.DNSApplicationStatus = .idle
     let onEdit: () -> Void
     let onDelete: () -> Void
+    var onRetry: (() -> Void)? = nil
     var onHelperNotInstalled: (() -> Void)? = nil
 
     @State private var dnsManager = DNSManager.shared
+    @State private var showDeleteConfirmation = false
 
     var body: some View {
         GroupBox {
@@ -53,7 +57,9 @@ struct DNSSceneCard: View {
                             Label("编辑", systemImage: "square.and.pencil")
                         }
 
-                        Button(role: .destructive, action: onDelete) {
+                        Button(role: .destructive) {
+                            showDeleteConfirmation = true
+                        } label: {
                             Label("删除", systemImage: "trash")
                         }
                         .foregroundStyle(.red)
@@ -62,6 +68,16 @@ struct DNSSceneCard: View {
                     .fixedSize()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+
+                if isShadowed {
+                    Label("已被同网关优先场景覆盖，当前不会生效", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+
+                if isMatched {
+                    dnsApplicationStatusView
+                }
 
                 HStack(alignment: .top, spacing: DesignSystem.Spacing.medium) {
                     gatewayDetail(title: "网关 IP", value: scene.routerIP, symbol: "point.3.connected.trianglepath.dotted")
@@ -90,6 +106,44 @@ struct DNSSceneCard: View {
                 )
             }
             .padding(DesignSystem.Spacing.small)
+        }
+        .alert("删除场景", isPresented: $showDeleteConfirmation) {
+            Button("删除", role: .destructive, action: onDelete)
+            Button("取消", role: .cancel) { }
+        } message: {
+            Text(L10n.format("确定要删除场景「%@」吗？", scene.name))
+        }
+    }
+
+    @ViewBuilder
+    private var dnsApplicationStatusView: some View {
+        switch applicationStatus {
+        case .idle:
+            EmptyView()
+        case .applying:
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.mini)
+                Text("正在应用 DNS...")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case .applied:
+            Label("已应用当前 DNS", systemImage: "checkmark.circle.fill")
+                .font(.caption)
+                .foregroundStyle(.green)
+        case .failed(let message):
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+                Spacer(minLength: 8)
+                if let onRetry {
+                    Button("重试", action: onRetry)
+                        .controlSize(.small)
+                }
+            }
         }
     }
 

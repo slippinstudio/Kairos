@@ -119,7 +119,7 @@ struct NetworkToolsView: View {
         if tool == .dnsTest, dnsTest.state == .testing {
             return dnsTest.cancelTest
         }
-        if tool == .ipQuality, ipQuality.isLoading {
+        if tool == .ipQuality, ipQuality.isLoading, !ipQuality.isCancelling {
             return ipQuality.cancelDetection
         }
         return nil

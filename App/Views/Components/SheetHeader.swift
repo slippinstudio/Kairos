@@ -51,9 +51,10 @@ struct SheetHeader: View {
     }
 
     private func backButton(action: @escaping () -> Void) -> some View {
-        Button("取消", systemImage: "chevron.left", action: action)
+        Button("返回", systemImage: "chevron.left", action: action)
             .labelStyle(.iconOnly)
             .buttonStyle(NavigationActionButtonStyle())
+            .help("返回")
     }
 }
 

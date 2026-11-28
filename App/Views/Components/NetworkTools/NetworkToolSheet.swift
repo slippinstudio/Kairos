@@ -22,6 +22,8 @@ struct NetworkToolSheet<PinnedContent: View, Content: View>: View {
         PopoverDetailPage(
             width: width,
             maximumHeight: maximumContentHeight,
+            allowsBack: !preventsClosing,
+            onBack: onClose,
             onSizeChange: onSizeChange
         ) {
             VStack(spacing: 0) {

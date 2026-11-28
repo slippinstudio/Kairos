@@ -127,7 +127,11 @@ final class PermissionManager {
 
     // MARK: - 权限刷新
     func refresh() {
+        let wasAccessible = accessibilityGranted
         accessibilityGranted = checkAccessibility()
+        if !wasAccessible && accessibilityGranted {
+            NotificationCenter.default.post(name: .kairosAccessibilityDidGrant, object: nil)
+        }
         DNSManager.shared.validateHelperIfNeeded()
     }
 
@@ -179,4 +183,8 @@ final class PermissionManager {
             NotificationCenter.default.removeObserver(observer)
         }
     }
+}
+
+extension Notification.Name {
+    static let kairosAccessibilityDidGrant = Notification.Name("Kairos.AccessibilityDidGrant")
 }

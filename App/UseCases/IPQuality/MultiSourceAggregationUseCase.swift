@@ -149,10 +149,10 @@ class MultiSourceAggregationUseCase {
 
         result.ipType = classification ?? .unknown
 
-        // 3. 填充风险评分（取第一个有效评分）
-        if let firstRiskScore = multiSource.riskScores.first {
-            result.riskScore = firstRiskScore.score
-            result.riskLevel = mapToRiskLevel(score: firstRiskScore.score)
+        // 3. 填充风险评分（取最高风险评分）
+        if let highestRiskScore = multiSource.riskScores.max(by: { $0.score < $1.score }) {
+            result.riskScore = highestRiskScore.score
+            result.riskLevel = mapToRiskLevel(score: highestRiskScore.score)
         }
 
         // 4. 填充风险因子（聚合所有数据源的结果，任一为 true 则为 true）

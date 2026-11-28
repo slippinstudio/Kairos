@@ -54,7 +54,7 @@ enum SceneValidation {
 
     private static func gateway(name: String, routerIP: String, routerMAC: String) -> Result<String, Field> {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .failure(.name) }
-        guard NetworkValidator.isValidIP(routerIP) else { return .failure(.routerIP) }
+        guard NetworkValidator.isValidIPv4(routerIP) else { return .failure(.routerIP) }
         guard let normalizedMAC = NetworkValidator.normalizeMAC(routerMAC) else { return .failure(.routerMAC) }
         return .success(normalizedMAC)
     }

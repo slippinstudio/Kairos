@@ -25,7 +25,7 @@ final class NotificationDebouncer {
     // MARK: - Properties
 
     /// 存储每个标识符对应的任务
-    private var tasks: [String: Task<Void, Never>] = [:]
+    private var tasks: [String: (id: UUID, task: Task<Void, Never>)] = [:]
 
     // MARK: - Initialization
 
@@ -52,11 +52,12 @@ final class NotificationDebouncer {
         action: @escaping @MainActor () async -> Void
     ) {
         // 取消旧任务
-        if let existingTask = tasks[identifier] {
-            existingTask.cancel()
+        if let existing = tasks[identifier] {
+            existing.task.cancel()
             AppLogger.debug("取消旧的防抖任务: \(identifier)")
         }
 
+        let token = UUID()
         // 创建新任务
         let task = Task {
             do {
@@ -72,12 +73,14 @@ final class NotificationDebouncer {
                 AppLogger.debug("防抖任务被取消: \(identifier)")
             }
 
-            // 任务完成后从字典中移除
-            tasks[identifier] = nil
+            // Only clear this entry if no newer debounced task replaced it.
+            if tasks[identifier]?.id == token {
+                tasks[identifier] = nil
+            }
         }
 
         // 存储任务
-        tasks[identifier] = task
+        tasks[identifier] = (token, task)
         AppLogger.debug("创建新的防抖任务: \(identifier)，延迟 \(delay.components.seconds) 秒")
     }
 
@@ -85,9 +88,8 @@ final class NotificationDebouncer {
     ///
     /// - Parameter identifier: 任务标识符
     func cancel(identifier: String) {
-        if let task = tasks[identifier] {
-            task.cancel()
-            tasks[identifier] = nil
+        if let existing = tasks.removeValue(forKey: identifier) {
+            existing.task.cancel()
             AppLogger.debug("手动取消防抖任务: \(identifier)")
         }
     }
@@ -96,8 +98,8 @@ final class NotificationDebouncer {
     func cancelAll() {
         AppLogger.info("取消所有防抖任务，共 \(tasks.count) 个")
 
-        for (_, task) in tasks {
-            task.cancel()
+        for (_, entry) in tasks {
+            entry.task.cancel()
         }
 
         tasks.removeAll()
@@ -107,8 +109,8 @@ final class NotificationDebouncer {
 
     deinit {
         // 清理时取消所有任务
-        for (_, task) in tasks {
-            task.cancel()
+        for (_, entry) in tasks {
+            entry.task.cancel()
         }
     }
 }
