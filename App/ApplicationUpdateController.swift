@@ -1,31 +1,43 @@
+import Observation
 import Sparkle
 
 @MainActor
+@Observable
 final class ApplicationUpdateController: NSObject, SPUUpdaterDelegate {
     static let shared = ApplicationUpdateController()
 
     private let allowedUpdateChannels: Set<String>
-    private var updaterController: SPUStandardUpdaterController?
+    @ObservationIgnored private var availabilityObservation: NSKeyValueObservation?
+    @ObservationIgnored private var updaterController: SPUStandardUpdaterController?
+
+    private(set) var canCheckForUpdates = false
 
     private override init() {
-        let updateChannel = Bundle.main.object(forInfoDictionaryKey: "KairosUpdateChannel") as? String ?? "stable"
-        allowedUpdateChannels = Self.allowedChannels(for: updateChannel)
+        let updateChannel = Bundle.main.object(forInfoDictionaryKey: "KairosUpdateChannel") as? String
+        let channels = Self.allowedChannels(for: updateChannel)
+        allowedUpdateChannels = channels ?? []
         super.init()
 
+        guard channels != nil else {
+            AppLogger.error("Unsupported Kairos update channel: \(updateChannel ?? "<missing>"); updates disabled")
+            return
+        }
         guard (Bundle.main.object(forInfoDictionaryKey: "KairosUpdaterEnabled") as? String)?
             .localizedCaseInsensitiveCompare("YES") == .orderedSame else {
             return
         }
 
-        updaterController = SPUStandardUpdaterController(
+        let controller = SPUStandardUpdaterController(
             startingUpdater: true,
             updaterDelegate: self,
             userDriverDelegate: nil
         )
-    }
-
-    var canCheckForUpdates: Bool {
-        updaterController?.updater.canCheckForUpdates == true
+        updaterController = controller
+        availabilityObservation = controller.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] updater, _ in
+            MainActor.assumeIsolated {
+                self?.canCheckForUpdates = updater.canCheckForUpdates
+            }
+        }
     }
 
     func checkForUpdates() {
@@ -36,12 +48,12 @@ final class ApplicationUpdateController: NSObject, SPUUpdaterDelegate {
         allowedUpdateChannels
     }
 
-    private static func allowedChannels(for updateChannel: String) -> Set<String> {
+    private static func allowedChannels(for updateChannel: String?) -> Set<String>? {
         switch updateChannel {
         case "stable": []
         case "beta": ["beta"]
         case "alpha": ["alpha", "beta"]
-        default: preconditionFailure("Unsupported Kairos update channel: \(updateChannel)")
+        default: nil
         }
     }
 }

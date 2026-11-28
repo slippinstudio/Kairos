@@ -397,6 +397,7 @@ struct SettingsView: View {
                     break
 
                 case .failure(let error):
+                    importedData = nil
                     Toast.error(error.localizedDescription)
                 }
             }
@@ -404,8 +405,10 @@ struct SettingsView: View {
     }
 
     private func applyImportedData(_ data: KairosExportData) {
+        defer { importedData = nil }
+        let warning: String?
         do {
-            try SettingsImportService.apply(data)
+            warning = try SettingsImportService.apply(data)
         } catch {
             Toast.error(error.localizedDescription)
             return
@@ -420,9 +423,6 @@ struct SettingsView: View {
         networkMonitor.updateScenes(data.appControlScenes)
         networkMonitor.updateDNSScenes(data.dnsControlScenes)
 
-        // 清理状态
-        importedData = nil
-
         // 显示成功提示
         Toast.success(L10n.format(
             "已导入 %lld 个场景和 %lld 个 DNS 场景",
@@ -430,6 +430,9 @@ struct SettingsView: View {
             data.dnsControlScenes.count
         ))
 
+        if let warning {
+            Toast.info(warning)
+        }
         AppLogger.info("✅ 配置导入完成")
     }
 

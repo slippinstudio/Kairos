@@ -3,7 +3,7 @@ import zlib
 
 @main
 struct GzipDecompressorTests {
-    static func main() throws {
+    static func main() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("kairos-gzip-tests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
@@ -41,7 +41,42 @@ struct GzipDecompressorTests {
         let large = Data(repeating: 0x41, count: 50 * 1024 * 1024 + 4097)
         let largeArchive = try gzip(large, at: archive)
         try expect(try decompress(largeArchive, at: archive) == large, "archive exceeding 50 MiB")
-        print("GzipDecompressor: 15 checks passed")
+        let output = directory.appendingPathComponent("kernel")
+        try GzipDecompressor.decompress(at: archive, to: output, maximumSize: large.count)
+        try expect(try Data(contentsOf: output) == large, "streaming exact-limit output")
+        try FileManager.default.removeItem(at: output)
+        try expect(GzipDecompressor.maximumOutputSize == 256 * 1024 * 1024, "production limit")
+
+        try (valid + valid).write(to: archive)
+        let limit = payload.count * 2 - 1
+        do {
+            _ = try GzipDecompressor.decompress(at: archive, maximumSize: limit)
+            throw Failure(message: "In-memory API exceeded limit across gzip members")
+        } catch GzipDecompressor.DecompressionError.outputTooLarge {}
+        do {
+            try GzipDecompressor.decompress(at: archive, to: output, maximumSize: limit)
+            throw Failure(message: "File API exceeded limit across gzip members")
+        } catch GzipDecompressor.DecompressionError.outputTooLarge {}
+        try expect(!FileManager.default.fileExists(atPath: output.path), "oversize partial output removed")
+
+        try (valid + badCRC).write(to: archive)
+        do {
+            try GzipDecompressor.decompress(at: archive, to: output)
+            throw Failure(message: "File API accepted a corrupt member")
+        } catch GzipDecompressor.DecompressionError.invalidArchive {}
+        try expect(!FileManager.default.fileExists(atPath: output.path), "corrupt partial output removed")
+
+        try valid.write(to: archive)
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            try GzipDecompressor.decompress(at: archive, to: output)
+        }
+        do {
+            try await cancelled.value
+            throw Failure(message: "File API ignored cancellation")
+        } catch is CancellationError {}
+        try expect(!FileManager.default.fileExists(atPath: output.path), "cancelled output removed")
+        print("Gzip archive integrity, streaming output, size limit and cancellation checks passed")
     }
 
     private static func decompress(_ data: Data, at url: URL) throws -> Data {

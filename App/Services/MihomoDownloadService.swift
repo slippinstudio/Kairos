@@ -8,25 +8,20 @@
 import CryptoKit
 import Foundation
 
-/// Mihomo 内核下载服务
-///
-/// ## 职责
-/// - 从 GitHub Releases 获取最新预发布版本信息
-/// - 下载匹配的内核文件（.gz 格式）
-/// - 解压 gzip 文件
-/// - 提供下载进度回调
-///
-/// ## 使用方式
-/// ```swift
-/// let service = MihomoDownloadService()
-/// let kernelPath = try await service.downloadLatestKernel(
-///     releasesURL: "https://github.com/vernesong/mihomo/releases",
-///     filenameTemplate: "mihomo-darwin-arm64-alpha-smart"
-/// ) { progress in
-///     print(progress.map { "\($0 * 100)%" } ?? "Unknown download size")
-/// }
-/// ```
-final class MihomoDownloadService: NSObject {
+nonisolated final class MihomoDownloadService: Sendable {
+    struct DownloadedKernel: Sendable {
+        fileprivate let directory: URL
+
+        var path: String { directory.appendingPathComponent("kernel").path }
+
+        @concurrent func cleanup() async {
+            do {
+                try FileManager.default.removeItem(at: directory)
+            } catch {
+                AppLogger.warning("清理临时目录失败: \(error.localizedDescription)")
+            }
+        }
+    }
 
     // MARK: - Types
 
@@ -82,32 +77,14 @@ final class MihomoDownloadService: NSObject {
     /// 重试延迟（秒）
     private let retryDelay: UInt64 = 2_000_000_000  // 2秒
 
-    /// 临时下载目录
-    private var tempDirectory: URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("kairos_mihomo_download")
-    }
-
-    // MARK: - Public Methods
-
-    /// 从 GitHub Releases 下载最新预发布内核
-    ///
-    /// ## 流程
-    /// 1. 获取最新预发布版本信息
-    /// 2. 查找匹配的 asset（根据文件名模板）
-    /// 3. 下载 .gz 文件
-    /// 4. 解压到临时目录
-    ///
-    /// - Parameters:
-    ///   - releasesURL: GitHub Releases 页面 URL（例如：https://github.com/vernesong/mihomo/releases）
-    ///   - filenameTemplate: 内核文件名模板（例如：mihomo-darwin-arm64-alpha-smart）
-    ///   - progressHandler: Actual byte progress, or nil when the total size is unknown.
-    /// - Returns: 下载并解压后的内核文件路径
-    /// - Throws: MihomoDownloadError
-    func downloadLatestKernel(
+    @concurrent func downloadLatestKernel(
         releasesURL: String,
         filenameTemplate: String,
         progressHandler: ProgressHandler? = nil
-    ) async throws -> String {
+    ) async throws -> DownloadedKernel {
+        try Task.checkCancellation()
+        let template = filenameTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !template.isEmpty else { throw MihomoDownloadError.emptyFilenameTemplate }
         AppLogger.info("开始下载最新 Mihomo 内核")
         AppLogger.debug("Releases URL: \(releasesURL)")
         AppLogger.debug("文件名模板: \(filenameTemplate)")
@@ -121,71 +98,47 @@ final class MihomoDownloadService: NSObject {
         AppLogger.info("找到预发布版本: \(release.tagName)")
 
         // 3. 查找匹配的 asset
-        guard let asset = findMatchingAsset(release: release, filenameTemplate: filenameTemplate) else {
+        guard let asset = findMatchingAsset(release: release, filenameTemplate: template) else {
             throw MihomoDownloadError.assetNotFound(filenameTemplate)
         }
         AppLogger.info("找到匹配的文件: \(asset.name) (\(formatFileSize(asset.size)))")
 
-        // 4. 准备临时目录
-        try prepareTemporaryDirectory()
-
-        // 5. 下载文件
-        let downloadedPath = try await downloadAsset(asset: asset, progressHandler: progressHandler)
-        try verifyAssetDigest(at: downloadedPath, expectedDigest: asset.digest)
-        AppLogger.info("文件下载完成: \(downloadedPath)")
-
-        // 6. 解压 gzip 文件
-        let decompressedPath = try decompressGzip(at: downloadedPath)
-        AppLogger.info("文件解压完成: \(decompressedPath)")
-
-        // Installation copies this source to the configured destination; no rename is needed.
-        AppLogger.info("内核文件准备完成: \(decompressedPath)")
-        return decompressedPath
-    }
-
-    /// 清理临时文件
-    func cleanupTemporaryFiles() {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kairos_mihomo_download-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        let kernel = DownloadedKernel(directory: directory)
         do {
-            if FileManager.default.fileExists(atPath: tempDirectory.path) {
-                try FileManager.default.removeItem(at: tempDirectory)
-                AppLogger.debug("已清理临时目录")
-            }
+            let archive = directory.appendingPathComponent("kernel.gz")
+            try await downloadAsset(asset: asset, to: archive, progressHandler: progressHandler)
+            try verifyAssetDigest(at: archive, expectedDigest: asset.digest)
+            try decompressGzip(at: archive, to: URL(fileURLWithPath: kernel.path))
+            try Task.checkCancellation()
+            return kernel
         } catch {
-            AppLogger.warning("清理临时目录失败: \(error.localizedDescription)")
+            await kernel.cleanup()
+            throw error
         }
     }
 
-    // MARK: - Private Methods
-
-    /// 解析 GitHub Releases URL
-    ///
-    /// 支持的格式:
-    /// - https://github.com/owner/repo/releases
-    /// - https://github.com/owner/repo
-    ///
-    /// - Parameter url: GitHub URL
-    /// - Returns: (owner, repo) 元组
     private func parseGitHubURL(_ url: String) throws -> (owner: String, repo: String) {
-        // 移除末尾的斜杠和 /releases
-        var cleanURL = url.trimmingCharacters(in: .whitespaces)
-        if cleanURL.hasSuffix("/") {
-            cleanURL.removeLast()
+        let input = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let components = URLComponents(string: input),
+              components.scheme?.lowercased() == "https", components.host?.lowercased() == "github.com",
+              components.user == nil, components.password == nil, components.port == nil else {
+            throw MihomoDownloadError.invalidGitHubURL(input)
         }
-        if cleanURL.hasSuffix("/releases") {
-            cleanURL = String(cleanURL.dropLast("/releases".count))
+        var path = components.percentEncodedPath
+        if path.hasSuffix("/") { path.removeLast() }
+        if path.hasSuffix("/releases") && path.split(separator: "/").count == 3 {
+            path.removeLast("/releases".count)
         }
-
-        // 解析 owner 和 repo
-        guard let urlObj = URL(string: cleanURL),
-              urlObj.host == "github.com",
-              urlObj.pathComponents.count >= 3 else {
-            throw MihomoDownloadError.invalidGitHubURL(url)
-        }
-
-        let owner = urlObj.pathComponents[1]
-        let repo = urlObj.pathComponents[2]
-
-        return (owner, repo)
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+        guard parts.count == 3, parts.first == "", parts.dropFirst().allSatisfy({ part in
+            !part.isEmpty && part != "." && part != ".." && part.unicodeScalars.allSatisfy(allowed.contains)
+        }) else { throw MihomoDownloadError.invalidGitHubURL(input) }
+        return (String(parts[1]), String(parts[2]))
     }
 
     /// 获取最新预发布版本
@@ -202,7 +155,7 @@ final class MihomoDownloadService: NSObject {
         request.setValue("application/vnd.github.v3+json", forHTTPHeaderField: "Accept")
         request.setValue("Kairos/1.0", forHTTPHeaderField: "User-Agent")
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: request, delegate: MihomoDownloadProgressDelegate { _ in })
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw MihomoDownloadError.networkError(L10n.string("无效的响应"))
@@ -227,50 +180,37 @@ final class MihomoDownloadService: NSObject {
         // 查找以模板开头且以 .gz 结尾的文件
         return release.assets.first { asset in
             asset.name.hasPrefix(filenameTemplate) && asset.name.hasSuffix(".gz")
+                && !asset.name.contains("/") && !asset.name.contains("..")
         }
     }
 
-    /// 准备临时目录
-    private func prepareTemporaryDirectory() throws {
-        let fm = FileManager.default
-
-        // 如果目录存在，先删除
-        if fm.fileExists(atPath: tempDirectory.path) {
-            try fm.removeItem(at: tempDirectory)
-        }
-
-        // 创建目录
-        try fm.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
-        AppLogger.debug("已创建临时目录: \(tempDirectory.path)")
-    }
-
-    /// 下载 asset（带重试机制）
-    private func downloadAsset(asset: GitHubAsset, progressHandler: ProgressHandler?) async throws -> String {
-        guard let url = URL(string: asset.browserDownloadUrl) else {
+    private func downloadAsset(asset: GitHubAsset, to destination: URL, progressHandler: ProgressHandler?) async throws {
+        guard let url = URL(string: asset.browserDownloadUrl), url.scheme?.lowercased() == "https",
+              let host = url.host, !host.isEmpty else {
             throw MihomoDownloadError.invalidDownloadURL(asset.browserDownloadUrl)
         }
 
-        let destinationPath = tempDirectory.appendingPathComponent(asset.name)
-
         AppLogger.debug("开始下载: \(url.absoluteString)")
-        AppLogger.debug("目标路径: \(destinationPath.path)")
+        AppLogger.debug("目标路径: \(destination.path)")
 
         var lastError: Error?
 
         for attempt in 1...maxRetryCount {
             do {
+                try Task.checkCancellation()
                 if attempt > 1 {
                     AppLogger.info("第 \(attempt) 次重试下载...")
                     try await Task.sleep(nanoseconds: retryDelay)
                 }
 
-                let result = try await performDownload(
+                try await performDownload(
                     url: url,
-                    destinationPath: destinationPath,
+                    destinationPath: destination,
                     progressHandler: progressHandler
                 )
-                return result
+                return
             } catch {
+                try Task.checkCancellation()
                 lastError = error
                 let errorMessage = (error as NSError).localizedDescription
 
@@ -318,7 +258,7 @@ final class MihomoDownloadService: NSObject {
         url: URL,
         destinationPath: URL,
         progressHandler: ProgressHandler?
-    ) async throws -> String {
+    ) async throws {
         // 使用针对大文件优化的配置
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 60
@@ -343,27 +283,34 @@ final class MihomoDownloadService: NSObject {
         progressDelegate.start()
         let (tempURL, response) = try await session.download(from: url, delegate: progressDelegate)
 
-        guard let httpResponse = response as? HTTPURLResponse,
-              httpResponse.statusCode == 200 else {
-            throw MihomoDownloadError.downloadFailed(L10n.format(
-                "HTTP 请求失败，状态码: %lld",
-                (response as? HTTPURLResponse)?.statusCode ?? -1
-            ))
+        do {
+            try Task.checkCancellation()
+            guard let httpResponse = response as? HTTPURLResponse,
+                  httpResponse.statusCode == 200 else {
+                throw MihomoDownloadError.downloadFailed(L10n.format(
+                    "HTTP 请求失败，状态码: %lld",
+                    (response as? HTTPURLResponse)?.statusCode ?? -1
+                ))
+            }
+            try FileManager.default.moveItem(at: tempURL, to: destinationPath)
+        } catch {
+            do {
+                try FileManager.default.removeItem(at: tempURL)
+            } catch let removeError as NSError
+                where removeError.domain == NSCocoaErrorDomain && removeError.code == NSFileNoSuchFileError {
+                // Already removed by URLSession or never materialized.
+            } catch {
+                AppLogger.warning("清理临时下载文件失败: \(error.localizedDescription)")
+            }
+            throw error
         }
-
-        // 下载完成后移动到目标路径
-        if FileManager.default.fileExists(atPath: destinationPath.path) {
-            try FileManager.default.removeItem(at: destinationPath)
-        }
-        try FileManager.default.moveItem(at: tempURL, to: destinationPath)
 
         progressDelegate.complete()
         AppLogger.debug("下载并移动完成: \(destinationPath.lastPathComponent)")
 
-        return destinationPath.path
     }
 
-    private func verifyAssetDigest(at path: String, expectedDigest: String?) throws {
+    private func verifyAssetDigest(at url: URL, expectedDigest: String?) throws {
         guard let expectedDigest, !expectedDigest.isEmpty else {
             throw MihomoDownloadError.integrityCheckFailed(
                 L10n.string("GitHub asset 未提供 SHA-256 digest")
@@ -377,9 +324,15 @@ final class MihomoDownloadService: NSObject {
             )
         }
 
-        let fileURL = URL(fileURLWithPath: path)
-        let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
-        let actualDigest = SHA256.hash(data: data)
+        let input = try FileHandle(forReadingFrom: url)
+        var hash = SHA256()
+        while true {
+            try Task.checkCancellation()
+            guard let chunk = try input.read(upToCount: 64 * 1024), !chunk.isEmpty else { break }
+            hash.update(data: chunk)
+        }
+        try input.close()
+        let actualDigest = hash.finalize()
             .map { String(format: "%02x", $0) }
             .joined()
 
@@ -392,31 +345,15 @@ final class MihomoDownloadService: NSObject {
     }
 
     /// Decompresses and validates the complete gzip archive using system zlib.
-    private func decompressGzip(at path: String) throws -> String {
-        let sourceURL = URL(fileURLWithPath: path)
-        let outputFilename = sourceURL.deletingPathExtension().lastPathComponent
-        let outputURL = tempDirectory.appendingPathComponent(outputFilename)
-
-        AppLogger.debug("开始解压: \(path)")
-
-        let decompressedData: Data
+    private func decompressGzip(at source: URL, to destination: URL) throws {
         do {
-            decompressedData = try GzipDecompressor.decompress(at: sourceURL)
+            try GzipDecompressor.decompress(at: source, to: destination)
         } catch GzipDecompressor.DecompressionError.invalidArchive {
-            AppLogger.error("gzip 数据不完整或校验失败")
             throw MihomoDownloadError.decompressionFailed
+        } catch GzipDecompressor.DecompressionError.outputTooLarge {
+            throw MihomoDownloadError.decompressedKernelTooLarge
         }
-        try decompressedData.write(to: outputURL)
-
-        // 设置可执行权限
-        try FileManager.default.setAttributes(
-            [.posixPermissions: 0o755],
-            ofItemAtPath: outputURL.path
-        )
-
-        AppLogger.debug("解压完成: \(outputURL.path)")
-
-        return outputURL.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: destination.path)
     }
 
     /// 格式化文件大小
@@ -427,10 +364,24 @@ final class MihomoDownloadService: NSObject {
     }
 }
 
+extension MihomoDownloadProgressDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(request.url?.scheme?.lowercased() == "https" ? request : nil)
+    }
+}
+
 // MARK: - Download Errors
 
 /// Mihomo 下载错误
-enum MihomoDownloadError: LocalizedError {
+nonisolated enum MihomoDownloadError: LocalizedError {
+    case emptyFilenameTemplate
+    case decompressedKernelTooLarge
     case invalidGitHubURL(String)
     case networkError(String)
     case noPrerelease
@@ -443,6 +394,10 @@ enum MihomoDownloadError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .emptyFilenameTemplate:
+            return L10n.string("内核文件名模板不能为空")
+        case .decompressedKernelTooLarge:
+            return L10n.string("解压后的内核超过 256 MiB 限制")
         case .invalidGitHubURL(let url):
             return L10n.format("无效的 GitHub URL: %@", url)
         case .networkError(let reason):

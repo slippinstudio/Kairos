@@ -223,22 +223,55 @@ struct ScenePersistenceTests {
         importedConfig.appBundleIdentifier = "example.exporting-machine"
         importedConfig.appDisplayName = "Old machine app"
         let previousToken = manager.ipinfoToken
-        manager.ipinfoToken = "fixture-import-rejected"
-        let rejectedKeys = APIKeyExportData(from: manager)
+        manager.ipinfoToken = "fixture-import"
+        let importedKeys = APIKeyExportData(from: manager)
         manager.ipinfoToken = previousToken
-        let invalidHostImport = KairosExportData(appControlScenes: [scene], dnsControlScenes: [dnsScene],
-            apiKeys: rejectedKeys, mihomoConfig: importedConfig)
+        let missingHostImport = KairosExportData(appControlScenes: [scene], dnsControlScenes: [dnsScene],
+            apiKeys: importedKeys, mihomoConfig: importedConfig)
         let appBefore = try appStorage.snapshot()
         let dnsBefore = try dnsStorage.snapshot()
-        expectThrows("an unavailable imported host app rejects import") {
-            try importService.apply(invalidHostImport, configService: configService, apiKeyManager: manager)
+        let invalidApp = directory.appendingPathComponent("Invalid.app")
+        try FileManager.default.createDirectory(at: invalidApp, withIntermediateDirectories: true)
+        for path in ["relative.app", "~/Missing.app", directory.appendingPathComponent("Missing.txt").path, invalidApp.path] {
+            var invalidConfig = importedConfig
+            invalidConfig.appBundlePath = path
+            let invalidHostImport = KairosExportData(appControlScenes: [], dnsControlScenes: [],
+                apiKeys: importedKeys, mihomoConfig: invalidConfig)
+            expectThrows("invalid syntax and malformed existing bundles reject import") {
+                _ = try importService.apply(invalidHostImport, configService: configService, apiKeyManager: manager)
+            }
+            expect(try appStorage.snapshot() == appBefore && dnsStorage.snapshot() == dnsBefore,
+                "invalid imported application paths cannot mutate either scene file")
+            expect(defaults.object(forKey: "mihomo_config") == nil && manager.ipinfoToken == previousToken,
+                "invalid imported application paths cannot publish preferences")
+        }
+        final class FailingConfigService: MihomoConfigService {
+            override func saveConfig(_ config: MihomoConfig) throws { throw Failure.injected }
+        }
+        let preferencesBefore = defaults.persistentDomain(forName: suite) as NSDictionary?
+        expectThrows("config save failure rejects import") {
+            _ = try importService.apply(missingHostImport, configService: FailingConfigService(userDefaults: defaults), apiKeyManager: manager)
         }
         expect(try appStorage.snapshot() == appBefore && dnsStorage.snapshot() == dnsBefore,
-            "invalid imported application paths cannot mutate either scene file")
-        expect(defaults.object(forKey: "mihomo_config") == nil,
-            "invalid imported application paths cannot publish preferences")
-        expect(manager.ipinfoToken == previousToken && defaults.string(forKey: "api_key_ipinfo") != "fixture-import-rejected",
-            "invalid imported application paths cannot apply imported credentials")
+            "config save failure restores both original scene files")
+        expect(manager.ipinfoToken == previousToken && defaults.persistentDomain(forName: suite) as NSDictionary? == preferencesBefore,
+            "config save failure preserves in-memory credentials and all stored preferences")
+        let warning = try importService.apply(missingHostImport, configService: configService, apiKeyManager: manager)
+        let missingConfig = try configService.loadConfig()
+        expect(warning != nil && missingConfig.appBundlePath.isEmpty && missingConfig.appBundleIdentifier.isEmpty && missingConfig.appDisplayName.isEmpty,
+            "unavailable imported apps produce a warning and clear all host fields")
+        expect(try appStorage.load() == [scene] && dnsStorage.load() == [dnsScene] && manager.ipinfoToken == importedKeys.ipinfoToken,
+            "missing hosts allow the remaining settings to import")
+        let danglingLink = directory.appendingPathComponent("Dangling.app")
+        try FileManager.default.createSymbolicLink(at: danglingLink, withDestinationURL: directory.appendingPathComponent("AbsentTarget.app"))
+        var danglingConfig = importedConfig
+        danglingConfig.appBundlePath = danglingLink.path
+        let danglingImport = KairosExportData(appControlScenes: [scene], dnsControlScenes: [dnsScene],
+            apiKeys: importedKeys, mihomoConfig: danglingConfig)
+        let danglingWarning = try importService.apply(danglingImport, configService: configService, apiKeyManager: manager)
+        let clearedDangling = try configService.loadConfig()
+        expect(danglingWarning != nil && clearedDangling.appBundlePath.isEmpty && clearedDangling.appBundleIdentifier.isEmpty,
+            "dangling app symlinks degrade gracefully on import")
         let localApp = directory.appendingPathComponent("Local.app")
         let contents = localApp.appendingPathComponent("Contents")
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
@@ -249,14 +282,16 @@ struct ScenePersistenceTests {
         importedConfig.appBundlePath = localApp.path
         let validHostImport = KairosExportData(appControlScenes: [scene], dnsControlScenes: [dnsScene],
             apiKeys: APIKeyExportData(from: manager), mihomoConfig: importedConfig)
-        try importService.apply(validHostImport, configService: configService, apiKeyManager: manager)
+        expect(try importService.apply(validHostImport, configService: configService, apiKeyManager: manager) == nil,
+            "installed host apps import without warnings")
         let resolvedConfig = try configService.loadConfig()
         expect(resolvedConfig.appBundleIdentifier == "example.local-machine" && resolvedConfig.appDisplayName == "Local app",
             "import derives application identity from the local bundle rather than exported metadata")
         importedConfig.appBundlePath = ""
         let noHostImport = KairosExportData(appControlScenes: [], dnsControlScenes: [],
             apiKeys: APIKeyExportData(from: manager), mihomoConfig: importedConfig)
-        try importService.apply(noHostImport, configService: configService, apiKeyManager: manager)
+        expect(try importService.apply(noHostImport, configService: configService, apiKeyManager: manager) == nil,
+            "intentionally unlinked configs import without warnings")
         let unlinked = try configService.loadConfig()
         expect(unlinked.appBundleIdentifier.isEmpty && unlinked.appDisplayName.isEmpty,
             "an empty imported path also clears stale exported identity")

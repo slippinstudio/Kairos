@@ -487,6 +487,15 @@ const translations = [
   ['北美洲', 'North America', '北美洲', '北美洲'],
   ['大洋洲', 'Oceania', '大洋洲', '大洋洲'],
   ['南美洲', 'South America', '南美洲', '南美洲'],
+  ['本机未找到关联应用，已解除 Mihomo 应用关联。', 'The linked app was not found on this Mac, so the Mihomo host app link has been cleared.', '本机未找到关联应用，已解除 Mihomo 应用关联。', '本機找不到關聯 App，已解除 Mihomo App 關聯。'],
+  ['内核文件名模板不能为空', 'Kernel filename template cannot be empty.', '内核文件名模板不能为空', '核心檔名範本不能為空'],
+  ['解压后的内核超过 256 MiB 限制', 'Decompressed kernel exceeds the 256 MiB limit.', '解压后的内核超过 256 MiB 限制', '解壓後的核心超過 256 MiB 限制'],
+  ['内核验证失败（%@），回滚失败（%@）。原文件保留在 %@。', 'Kernel verification failed (%@), and rollback failed (%@). The original file remains at %@.', '内核验证失败（%@），回滚失败（%@）。原文件保留在 %@。', '核心驗證失敗（%@），還原失敗（%@）。原檔案保留於 %@。'],
+  ['Mihomo 版本验证超时', 'Mihomo version check timed out.', 'Mihomo 版本验证超时', 'Mihomo 版本驗證逾時'],
+  ['正在取消...', 'Cancelling...', '正在取消...', '正在取消...'],
+  ['确认深度清理', 'Confirm Deep Clean', '确认深度清理', '確認深度清理'],
+  ['继续清理', 'Continue', '继续清理', '繼續清理'],
+  ['深度清理将短暂断开并恢复 Wi-Fi 连接，同时删除 Chrome 与 Firefox 的浏览器缓存，是否继续？', 'Deep clean will briefly disconnect and restore Wi-Fi, and delete browser caches for Chrome and Firefox. Do you want to continue?', '深度清理将短暂断开并恢复 Wi-Fi 连接，同时删除 Chrome 与 Firefox 的浏览器缓存，是否继续？', '深度清理將短暫中斷並恢復 Wi-Fi 連線，同時刪除 Chrome 與 Firefox 的瀏覽器快取，是否繼續？'],
 ];
 
 const stateTranslations = [

@@ -114,6 +114,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard networkToolsViewModel.hasPendingWiFiRecovery else {
+            return .terminateNow
+        }
+        AppLogger.info("正在等待深度清理恢复 Wi-Fi 后再退出应用")
+        Task { @MainActor [weak self] in
+            await self?.networkToolsViewModel.waitForWiFiRecoveryBeforeTermination(timeout: .seconds(10))
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     /// 应用即将退出
     ///
     /// - Parameter notification: 退出通知

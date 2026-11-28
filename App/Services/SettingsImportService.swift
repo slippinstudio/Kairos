@@ -6,21 +6,23 @@ struct SettingsImportService {
     let dnsStorage: SceneFileStorage<DNSScene>
 
     @MainActor
-    static func apply(_ data: KairosExportData) throws {
+    static func apply(_ data: KairosExportData) throws -> String? {
         let transaction = try Self(appStorage: SceneStorage.fileStorage(), dnsStorage: DNSSceneStorage.shared.fileStorage())
-        try transaction.apply(data, configService: MihomoConfigService(), apiKeyManager: .shared)
+        return try transaction.apply(data, configService: MihomoConfigService(), apiKeyManager: .shared)
     }
 
     @MainActor
-    func apply(_ data: KairosExportData, configService: MihomoConfigService, apiKeyManager: APIKeyManager) throws {
+    func apply(_ data: KairosExportData, configService: MihomoConfigService, apiKeyManager: APIKeyManager) throws -> String? {
         // Imported identity belongs to the exporting machine; resolve locally before any writes.
-        let config = try configService.resolvingHostApp(in: data.mihomoConfig)
-        try commitSceneFiles(data)
+        let (config, warning) = try configService.resolvingImportedHostApp(in: data.mihomoConfig)
+        try commitSceneFiles(data) {
+            try configService.saveConfig(config)
+        }
         data.apiKeys.apply(to: apiKeyManager)
-        try configService.saveConfig(config)
+        return warning
     }
 
-    func commitSceneFiles(_ data: KairosExportData) throws {
+    func commitSceneFiles(_ data: KairosExportData, saveConfig: () throws -> Void = {}) throws {
         let scenes = try data.normalizedScenes()
         // Capture original bytes, not decoded models, including the absence of a file.
         let appSnapshot = try appStorage.snapshot()
@@ -28,6 +30,7 @@ struct SettingsImportService {
         do {
             try appStorage.save(scenes.apps)
             try dnsStorage.save(scenes.dns)
+            try saveConfig()
         } catch {
             let originalError = error
             var rollbackErrors: [String] = []

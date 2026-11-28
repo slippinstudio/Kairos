@@ -7,6 +7,8 @@
 
 import Foundation
 import CoreWLAN
+import SystemConfiguration
+import os
 
 /// 网络维护服务
 ///
@@ -55,6 +57,16 @@ final class NetworkMaintenanceService {
         }
     }
 
+    private let wifiRecoveryGuard = WiFiRecoveryGuard()
+
+    nonisolated var hasPendingWiFiRecovery: Bool {
+        wifiRecoveryGuard.isPending
+    }
+
+    nonisolated func waitForWiFiRecoveryBeforeTermination(timeout: Duration = .seconds(10)) async {
+        await wifiRecoveryGuard.waitUntilRestored(timeout: timeout)
+    }
+
     // MARK: - Initialization
 
     nonisolated init() {
@@ -88,6 +100,7 @@ final class NetworkMaintenanceService {
         }
 
         let wifiState = try await prepareWiFiForMaintenance()
+        var wifiRestorePending = wifiState.wasPoweredOn
 
         do {
             AppLogger.debug("步骤 2/8: 通过 Helper 清理 DNS 缓存")
@@ -102,7 +115,9 @@ final class NetworkMaintenanceService {
             let operationError = error
             do {
                 try await restoreWiFiIfNeeded(wifiState)
+                wifiRestorePending = false
             } catch {
+                wifiRestorePending = false
                 throw MaintenanceError.wifiRecoveryFailed(
                     operation: operationError.localizedDescription,
                     recovery: error.localizedDescription
@@ -111,14 +126,22 @@ final class NetworkMaintenanceService {
             throw operationError
         }
 
-        AppLogger.debug("步骤 5/8: 恢复 WiFi 原始状态（CoreWLAN）")
-        try await restoreWiFiIfNeeded(wifiState)
+        if wifiRestorePending {
+            AppLogger.debug("步骤 5/8: 恢复 WiFi 原始状态（CoreWLAN）")
+            try await restoreWiFiIfNeeded(wifiState)
+        }
 
-        if wifiState.wasPoweredOn {
+        if let interfaceName = wifiState.interfaceName, wifiState.wasPoweredOn {
+            await waitForWiFiReadiness(interfaceName: interfaceName)
             AppLogger.debug("步骤 6/8: 通过 Helper 刷新网络接口")
-            try await DNSManager.shared.refreshNetworkInterface(wifiState.interfaceName)
+            do {
+                try await DNSManager.shared.refreshNetworkInterface(interfaceName)
+            } catch {
+                // Interface association may still be settling; continue cleaning browser and memory caches.
+                AppLogger.warning("网络接口刷新失败，继续执行后续清理: \(error.localizedDescription)")
+            }
         } else {
-            AppLogger.debug("步骤 6/8: WiFi 原本已关闭，跳过网络接口刷新")
+            AppLogger.debug("步骤 6/8: 未启用或无 WiFi 接口，跳过网络接口刷新")
         }
 
         // 7. ✅ [Swift] 清理浏览器缓存（FileManager）
@@ -143,18 +166,22 @@ final class NetworkMaintenanceService {
     ///
     /// - Throws: MaintenanceError.wifiInterfaceNotFound, MaintenanceError.wifiControlFailed
     private struct WiFiState: Sendable {
-        let interfaceName: String
+        let interfaceName: String?
         let wasPoweredOn: Bool
     }
 
     private nonisolated func prepareWiFiForMaintenance() async throws -> WiFiState {
+        let guardBox = wifiRecoveryGuard
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let client = CWWiFiClient.shared()
 
                 guard let interface = client.interface(),
                       let interfaceName = interface.interfaceName else {
-                    continuation.resume(throwing: MaintenanceError.wifiInterfaceNotFound)
+                    AppLogger.info("未检测到 Wi-Fi 接口，跳过 Wi-Fi 重置步骤")
+                    continuation.resume(
+                        returning: WiFiState(interfaceName: nil, wasPoweredOn: false)
+                    )
                     return
                 }
 
@@ -169,6 +196,7 @@ final class NetworkMaintenanceService {
 
                 do {
                     try interface.setPower(false)
+                    guardBox.beginPendingRestore()
                     AppLogger.debug("WiFi 已关闭: \(interfaceName)")
                     continuation.resume(
                         returning: WiFiState(interfaceName: interfaceName, wasPoweredOn: true)
@@ -184,26 +212,55 @@ final class NetworkMaintenanceService {
     ///
     /// - Throws: MaintenanceError.wifiInterfaceNotFound, MaintenanceError.wifiControlFailed
     private nonisolated func restoreWiFiIfNeeded(_ state: WiFiState) async throws {
-        guard state.wasPoweredOn else { return }
+        guard state.wasPoweredOn, let interfaceName = state.interfaceName else { return }
 
-        return try await withCheckedThrowingContinuation { continuation in
+        let guardBox = wifiRecoveryGuard
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
+                defer { guardBox.endPendingRestore() }
                 let client = CWWiFiClient.shared()
 
-                guard let interface = client.interface(withName: state.interfaceName) else {
+                guard let interface = client.interface(withName: interfaceName) else {
                     continuation.resume(throwing: MaintenanceError.wifiInterfaceNotFound)
                     return
                 }
 
                 do {
                     try interface.setPower(true)
-                    AppLogger.debug("WiFi 已恢复: \(state.interfaceName)")
+                    AppLogger.debug("WiFi 已恢复: \(interfaceName)")
                     continuation.resume()
                 } catch {
                     continuation.resume(throwing: MaintenanceError.wifiControlFailed(error.localizedDescription))
                 }
             }
         }
+    }
+
+    private nonisolated func waitForWiFiReadiness(interfaceName: String) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        while clock.now < deadline {
+            if isInterfaceReadyForRefresh(interfaceName) {
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+    }
+
+    private nonisolated func isInterfaceReadyForRefresh(_ interfaceName: String) -> Bool {
+        guard let interface = CWWiFiClient.shared().interface(withName: interfaceName),
+              interface.powerOn() else {
+            return false
+        }
+        guard let store = SCDynamicStoreCreate(nil, "Kairos.Maintenance" as CFString, nil, nil),
+              let dict = SCDynamicStoreCopyValue(
+                  store,
+                  "State:/Network/Interface/\(interfaceName)/IPv4" as CFString
+              ) as? [String: Any],
+              let addresses = dict["Addresses"] as? [String] else {
+            return false
+        }
+        return !addresses.isEmpty
     }
 
     // MARK: - Private Methods - Browser Cache (FileManager)
@@ -242,6 +299,7 @@ final class NetworkMaintenanceService {
                     if let enumerator = fileManager.enumerator(at: firefoxCachePath, includingPropertiesForKeys: nil) {
                         for case let fileURL as URL in enumerator {
                             if fileURL.lastPathComponent == "cache2" {
+                                enumerator.skipDescendants()
                                 do {
                                     try fileManager.removeItem(at: fileURL)
                                     AppLogger.debug("✅ Firefox 缓存已清理: \(fileURL.path)")
@@ -258,4 +316,68 @@ final class NetworkMaintenanceService {
         }
     }
 
+}
+
+private nonisolated final class WiFiRecoveryGuard: Sendable {
+    private struct State {
+        var pendingRestoreCount = 0
+        var waiters: [UUID: CheckedContinuation<Void, Never>] = [:]
+        var timedOutWaiters: Set<UUID> = []
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    var isPending: Bool {
+        state.withLock { $0.pendingRestoreCount > 0 }
+    }
+
+    func beginPendingRestore() {
+        state.withLock { $0.pendingRestoreCount += 1 }
+    }
+
+    func endPendingRestore() {
+        let waiters = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+            state.pendingRestoreCount = max(0, state.pendingRestoreCount - 1)
+            guard state.pendingRestoreCount == 0 else { return [] }
+            let pending = Array(state.waiters.values)
+            state.waiters.removeAll()
+            return pending
+        }
+        waiters.forEach { $0.resume() }
+    }
+
+    func waitUntilRestored(timeout: Duration) async {
+        guard isPending else { return }
+        let id = UUID()
+        let timeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            self?.finishWaiter(id: id)
+        }
+        await withCheckedContinuation { continuation in
+            let resumeImmediately = state.withLock { state -> Bool in
+                if state.timedOutWaiters.remove(id) != nil {
+                    return true
+                }
+                guard state.pendingRestoreCount > 0 else { return true }
+                state.waiters[id] = continuation
+                return false
+            }
+            if resumeImmediately {
+                continuation.resume()
+            }
+        }
+        timeoutTask.cancel()
+        state.withLock { _ = $0.timedOutWaiters.remove(id) }
+    }
+
+    private func finishWaiter(id: UUID) {
+        let continuation = state.withLock { state -> CheckedContinuation<Void, Never>? in
+            if let existing = state.waiters.removeValue(forKey: id) {
+                return existing
+            }
+            state.timedOutWaiters.insert(id)
+            return nil
+        }
+        continuation?.resume()
+    }
 }

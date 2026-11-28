@@ -9,6 +9,8 @@
 import SwiftUI
 
 struct AboutView: View {
+    private let updater = ApplicationUpdateController.shared
+
     /// 从 Bundle 中获取应用版本号
     private var appVersion: String {
         guard let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
@@ -62,9 +64,9 @@ struct AboutView: View {
                         .foregroundStyle(.secondary)
 
                     Button("检查更新") {
-                        ApplicationUpdateController.shared.checkForUpdates()
+                        updater.checkForUpdates()
                     }
-                    .disabled(!ApplicationUpdateController.shared.canCheckForUpdates)
+                    .disabled(!updater.canCheckForUpdates)
                 }
 
                 VStack(spacing: DesignSystem.Spacing.medium) {
