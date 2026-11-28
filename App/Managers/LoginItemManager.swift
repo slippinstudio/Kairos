@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import AppKit
 import ServiceManagement
 import Observation
 
@@ -22,19 +23,31 @@ import Observation
 @MainActor
 @Observable
 final class LoginItemManager {
+    private final class ObserverBox: @unchecked Sendable {
+        nonisolated(unsafe) var observer: NSObjectProtocol?
+    }
+
     // MARK: - Singleton
 
     /// 全局单例
     static let shared = LoginItemManager()
 
-    // MARK: - Computed Properties
+    // MARK: - Published State
+
+    /// 当前登录项系统状态
+    private(set) var status: SMAppService.Status = .notRegistered
 
     /// 开机自启动是否已启用
     var isEnabled: Bool = false
 
+    /// 系统是否等待用户在系统设置中批准
+    var requiresApproval: Bool { status == .requiresApproval }
+
+    @ObservationIgnored
+    private let activationObserverBox = ObserverBox()
+
     /// 当前登录项状态的详细描述
     var statusDescription: String {
-        let status = SMAppService.mainApp.status
         switch status {
         case .enabled:
             return "已启用"
@@ -54,15 +67,31 @@ final class LoginItemManager {
     private init() {
         AppLogger.debug("LoginItemManager 已初始化")
         refreshStatus()
+        activationObserverBox.observer = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshStatus()
+            }
+        }
+    }
+
+    deinit {
+        if let observer = activationObserverBox.observer {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     // MARK: - Public Methods
 
     /// 刷新当前状态（可用于应用激活时同步系统设置的变更）
     func refreshStatus() {
-        let status = SMAppService.mainApp.status
-        self.isEnabled = (status == .enabled)
-        AppLogger.debug("查询开机自启动状态: \(self.isEnabled ? "已启用" : "未启用") (系统状态: \(status.rawValue))")
+        let currentStatus = SMAppService.mainApp.status
+        self.status = currentStatus
+        self.isEnabled = (currentStatus == .enabled)
+        AppLogger.debug("查询开机自启动状态: \(self.isEnabled ? "已启用" : "未启用") (系统状态: \(currentStatus.rawValue))")
     }
 
     /// 切换开机自启动状态
@@ -82,17 +111,16 @@ final class LoginItemManager {
     func enable() throws {
         AppLogger.info("尝试启用开机自启动")
 
-        // 检查是否已经启用
         if SMAppService.mainApp.status == .enabled {
             AppLogger.info("开机自启动已处于启用状态，无需重复注册")
-            self.isEnabled = true
+            refreshStatus()
             return
         }
 
+        defer { refreshStatus() }
         do {
             try SMAppService.mainApp.register()
-            self.isEnabled = true
-            AppLogger.info("✅ 成功启用开机自启动")
+            AppLogger.info("✅ 已提交启用开机自启动请求")
         } catch {
             AppLogger.error("❌ 启用开机自启动失败", error: error)
             throw error
@@ -105,18 +133,17 @@ final class LoginItemManager {
     func disable() throws {
         AppLogger.info("尝试禁用开机自启动")
 
-        // 检查是否已经禁用
-        let status = SMAppService.mainApp.status
-        if status == .notRegistered || status == .notFound {
+        let currentStatus = SMAppService.mainApp.status
+        if currentStatus == .notRegistered || currentStatus == .notFound {
             AppLogger.info("开机自启动已处于禁用状态，无需重复注销")
-            self.isEnabled = false
+            refreshStatus()
             return
         }
 
+        defer { refreshStatus() }
         do {
             try SMAppService.mainApp.unregister()
-            self.isEnabled = false
-            AppLogger.info("✅ 成功禁用开机自启动")
+            AppLogger.info("✅ 已禁用开机自启动")
         } catch {
             AppLogger.error("❌ 禁用开机自启动失败", error: error)
             throw error

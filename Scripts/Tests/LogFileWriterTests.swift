@@ -66,6 +66,23 @@ struct LogFileWriterTests {
         precondition(oversizedOutput.count <= limit, "Oversized entries must remain bounded")
         precondition(String(decoding: oversizedOutput, as: UTF8.self).hasSuffix("after-rotation\n"),
                      "The replacement handle must accept later entries")
+        let logAttrs = try FileManager.default.attributesOfItem(atPath: oversizedURL.path)
+        precondition((logAttrs[.posixPermissions] as? NSNumber)?.intValue == 0o600,
+                     "Log files must keep 0600 permissions after creation and rotation")
+
+        // Symlinked log paths must fail closed without touching the target.
+        let targetURL = directory.appendingPathComponent("protected-target.txt")
+        try Data("untouched".utf8).write(to: targetURL)
+        let symlinkURL = directory.appendingPathComponent("symlink.log")
+        try FileManager.default.createSymbolicLink(at: symlinkURL, withDestinationURL: targetURL)
+        let symlinkWriter = LogFileWriter(fileURL: symlinkURL, queue: queue, maxFileSize: limit)
+        symlinkWriter.write("must-not-write\n", synchronize: true)
+        symlinkWriter.close(permanently: true)
+        symlinkWriter.write("after-permanent-close\n", synchronize: true)
+        queue.sync {}
+        let targetContents = try Data(contentsOf: targetURL)
+        precondition(targetContents == Data("untouched".utf8),
+                     "Symlinked log files must never be written to or chmodded")
         print("Log file rotation checks passed")
     }
 }

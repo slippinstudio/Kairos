@@ -98,7 +98,7 @@ Helper 由 Kairos 自行注册和升级，不属于 Sparkle 的运行时控制�
 - DNS 基准：`DNSBenchmarkService` actor 直接向用户选择的 resolver 发送 UDP/53 A 记录查询。IP 质量使用的域名解析支持取消和截止时间，超时显式报告，不用阻塞解析包装成假超时。
 - 深度清理：`NetworkMaintenanceService` 会短暂断开并恢复 Wi-Fi，经 Helper 清 DNS/ARP、刷新接口和执行 `purge`，同时直接清除 Chrome/Firefox cache。该功能会中断网络并删除用户浏览器缓存，只能由明确的用户操作触发。
 
-`App/Info.plist` 当前允许任意网络加载。不要把现状描述为所有请求均受默认 ATS 限制；新增外部来源仍应使用 HTTPS，并在系统边界验证 URL、状态码和响应数据。
+`App/Info.plist` 已移除 `NSAllowsArbitraryLoads`，外部请求遵守系统 ATS 安全传输要求（仅 HTTPS，并在系统边界验证 URL、状态码和响应数据）。
 
 ## Mihomo 内核维护
 
@@ -116,15 +116,15 @@ Helper 由 Kairos 自行注册和升级，不属于 Sparkle 的运行时控制�
 
 - 应用场景：`~/Library/Application Support/Kairos/scenes.json`。
 - DNS 场景：`~/Library/Application Support/Kairos/dnsScenes.json`。
-- 日志：`~/Library/Application Support/Kairos/Logs/`，文件名包含日志存储器初始化时的日期，进程跨日运行时继续写入同一文件；单文件上限 10 MiB，初始化时清理超过 7 天的日志。最低记录等级默认 Debug，用户选择会持久化，后续启动与运行时均采用该设置。
-- Mihomo 配置和 API Key：`UserDefaults`；API Key 当前没有使用 Keychain。
-- `.kairos` 设置文件：JSON envelope，当前格式版本为 2，包含两类场景、Mihomo 配置和全部 API Key。
+- 日志：`~/Library/Application Support/Kairos/Logs/`（目录 `0700`、日志文件 `0600`），文件名按日期切分并在跨日写入时自动滚动到新日志文件；单文件上限 10 MiB，初始化及跨日切换时清理超过 7 天的日志。最低记录等级默认 Info，用户选择会持久化；日志时间在调用点同步捕获，并在写入前对 URL 中的敏感查询参数和 DB-IP 密钥路径做脱敏。应用退出时同步刷新并关闭写入句柄。
+- API Key：`~/Library/Application Support/Kairos/credentials.json`（目录 `0700`、文件 `0600`），提供从旧版 `UserDefaults` 的一次性迁移（仅在新文件写入成功后删除旧键）；Mihomo 配置仍保存在 `UserDefaults`。
+- `.kairos` 设置文件：JSON envelope，当前格式版本为 2，包含两类场景、Mihomo 配置及可选的 API Key（默认不导出 API Key，以 `includesAPIKeys: false` 与空密钥结构兼容既有格式；勾选包含 API Key 导出时以 `0600` 权限写入）。
 
 场景存储使用原子写入，并可从旧版 `UserDefaults` 迁移；新文件写入成功后才能删除迁移源。只有文件不存在表示初始空数据，读取、解码和写入失败都向调用方报告，不将错误转换为空场景或成功状态。
 
-Mihomo 配置只有在偏好项确实不存在时采用默认值；存在但类型错误或解码失败时报告原错误，设置保存、维护操作和导出不能用默认配置覆盖它。修复数据后可重新加载。
+Mihomo 配置只有在偏好项确实不存在时采用默认值；存在但类型错误或解码失败时报告原错误，设置保存、维护操作和导出不能用默认配置覆盖它；API Key 保存与失败的 Mihomo 配置加载解耦，不阻止独立保存凭据，修复 Mihomo 配置后可重新加载。
 
-设置导入先解析并验证版本、必需字段、场景身份唯一性及与编辑器一致的场景字段规则，再经用户确认提交。无效网关、DNS 或应用项在任何文件写入前被拒绝，并报告场景及字段位置。提交前根据本机的 Mihomo 应用路径重新读取 Bundle ID 和名称，不信任导出机器的身份信息；路径无效时拒绝全部写入，空路径表示解除关联。仅版本 1 保留已定义的 Mihomo 缺省兼容，版本 2 缺少配置即报错，未知未来版本拒绝导入。场景文件提交失败时恢复原文件，恢复失败同样明确报告；持久化成功后才更新运行态和成功提示。导出遇到读取错误也直接失败。导出文件包含明文凭据，应视为敏感文件。
+设置导入先解析并验证版本、必需字段、场景身份唯一性及与编辑器一致的场景字段规则，再经用户确认提交；当导入文件 `includesAPIKeys == false` 时保留本机现有 API Key。无效网关、DNS 或应用项在任何文件写入前被拒绝，并报告场景及字段位置。提交前根据本机的 Mihomo 应用路径重新读取 Bundle ID 和名称，不信任导出机器的身份信息；路径无效时拒绝全部写入，空路径表示解除关联。仅版本 1 保留已定义的 Mihomo 缺省兼容，版本 2 缺少配置即报错，未知未来版本拒绝导入。场景文件、Mihomo 配置或凭据写入失败时恢复原状态，恢复失败同样明确报告；持久化成功后才更新运行态和成功提示。导出遇到读取错误也直接失败。如导出包含 API Key 的设置文件，仍应视为敏感文件。
 
 ## 更新与分发
 
@@ -132,8 +132,7 @@ Mihomo 配置只有在偏好项确实不存在时采用默认值；存在但类�
 
 ## 当前已知风险与限制
 
-- API Key 明文保存在 `UserDefaults`，也会进入设置导出文件。
+- 手动勾选「导出时包含 API Key」生成的 `.kairos` 文件仍为明文 JSON（写入权限已收紧为 `0600`），仍需妥善保管。
 - XPC 协议由两个 target 重复维护，缺少自动一致性检查。
-- `DNSHelper.getDNS(interface:)` 的当前实现读取全局 DNS dynamic store，并未按传入接口过滤。
 
 修复这些问题时应修改根因和契约，并为失败路径补充可执行验证；在修复落地前，文档和 UI 不应声称已经提供相应保障。

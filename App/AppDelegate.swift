@@ -146,7 +146,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///
     /// - Parameter notification: 退出通知
     func applicationWillTerminate(_ notification: Notification) {
-        AppLogger.info("应用即将退出")
+        let finalEntry: LogEntry? = LogPreferences.minimumLevel() <= .info
+            ? LogEntry(level: .info, message: "应用即将退出")
+            : nil
+        LogStore.shared.close(finalEntry: finalEntry)
         ApplicationRelaunchController.shared.relaunchIfRequested()
     }
 

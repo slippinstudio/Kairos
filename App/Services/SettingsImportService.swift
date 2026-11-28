@@ -15,10 +15,26 @@ struct SettingsImportService {
     func apply(_ data: KairosExportData, configService: MihomoConfigService, apiKeyManager: APIKeyManager) throws -> String? {
         // Imported identity belongs to the exporting machine; resolve locally before any writes.
         let (config, warning) = try configService.resolvingImportedHostApp(in: data.mihomoConfig)
+        let configSnapshot = configService.rawSnapshot()
         try commitSceneFiles(data) {
             try configService.saveConfig(config)
+            if data.containsAPIKeys {
+                let previousKeys = APIKeyExportData(from: apiKeyManager)
+                do {
+                    try data.apiKeys.apply(to: apiKeyManager)
+                } catch {
+                    configService.restoreSnapshot(configSnapshot)
+                    apiKeyManager.ipinfoToken = previousKeys.ipinfoToken
+                    apiKeyManager.ipapiKey = previousKeys.ipapiKey
+                    apiKeyManager.dbipKey = previousKeys.dbipKey
+                    apiKeyManager.ipwhoisKey = previousKeys.ipwhoisKey
+                    apiKeyManager.abuseipdbKey = previousKeys.abuseipdbKey
+                    apiKeyManager.ip2locationKey = previousKeys.ip2locationKey
+                    apiKeyManager.ipregistryKey = previousKeys.ipregistryKey
+                    throw error
+                }
+            }
         }
-        data.apiKeys.apply(to: apiKeyManager)
         return warning
     }
 

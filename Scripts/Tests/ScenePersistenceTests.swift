@@ -297,6 +297,39 @@ struct ScenePersistenceTests {
         let unlinked = try configService.loadConfig()
         expect(unlinked.appBundleIdentifier.isEmpty && unlinked.appDisplayName.isEmpty,
             "an empty imported path also clears stale exported identity")
+
+        manager.ipinfoToken = "kept-existing-token"
+        try manager.saveAPIKeys()
+        let noKeysImport = KairosExportData(appControlScenes: [scene], dnsControlScenes: [dnsScene],
+            apiKeys: .empty, mihomoConfig: .default, includesAPIKeys: false)
+        expect(try importService.apply(noKeysImport, configService: configService, apiKeyManager: manager) == nil && !noKeysImport.containsAPIKeys,
+            "sanitized exports omit API keys")
+        expect(manager.ipinfoToken == "kept-existing-token",
+            "importing a sanitized backup preserves existing API keys")
+
+        // Verify rollback when writing the credentials file fails during import.
+        let unwriteableCreds = directory.appendingPathComponent("blocked-creds-dir")
+        try FileManager.default.createDirectory(at: unwriteableCreds, withIntermediateDirectories: true)
+        let blockerFile = unwriteableCreds.appendingPathComponent("blocker")
+        try Data("x".utf8).write(to: blockerFile)
+        let failingCredsURL = blockerFile.appendingPathComponent("credentials.json")
+        let failingKeyManager = APIKeyManager(userDefaults: defaults, credentialsURL: failingCredsURL)
+        failingKeyManager.ipinfoToken = "kept-before-failure"
+        let rollbackKeysData = APIKeyExportData(ipinfoToken: "overwrite-attempt", ipapiKey: "", dbipKey: "", ipwhoisKey: "", abuseipdbKey: "", ip2locationKey: "", ipregistryKey: "")
+        var updatedHostConfig = MihomoConfig.default
+        updatedHostConfig.appBundlePath = localApp.path
+        let rollbackImport = KairosExportData(appControlScenes: [], dnsControlScenes: [],
+            apiKeys: rollbackKeysData, mihomoConfig: updatedHostConfig, includesAPIKeys: true)
+        let appsBeforeKeyFailure = try appStorage.snapshot()
+        let dnsBeforeKeyFailure = try dnsStorage.snapshot()
+        let mihomoBeforeKeyFailure = configService.rawSnapshot() as? NSObject
+        expectThrows("failing API key file write rejects import and rolls back scenes and config") {
+            _ = try importService.apply(rollbackImport, configService: configService, apiKeyManager: failingKeyManager)
+        }
+        expect(try appStorage.snapshot() == appsBeforeKeyFailure && dnsStorage.snapshot() == dnsBeforeKeyFailure,
+            "failed API key persistence restores both scene files")
+        expect((configService.rawSnapshot() as? NSObject) == mihomoBeforeKeyFailure && failingKeyManager.ipinfoToken == "kept-before-failure",
+            "failed API key persistence restores Mihomo config and in-memory keys")
         print("Scene persistence: \(checks) checks passed")
     }
 

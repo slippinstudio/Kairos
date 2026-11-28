@@ -57,6 +57,19 @@ actor AppLogger {
         minimumLevel = level
     }
 
+    private static let querySecretRegex = try! Regex(#"(?i)([?&](?:key|token|api_key|apikey|access_token)=)[^&\s"'<>]+"#)
+    private static let dbipPathSecretRegex = try! Regex(#"(?i)(https://api\.db-ip\.com/v2/)(?!free/)[^/\s"'<>]+"#)
+
+    private nonisolated static func redactSecrets(in text: String) -> String {
+        var sanitized = text.replacing(querySecretRegex) { match in
+            "\(match.output[1].substring ?? "")REDACTED"
+        }
+        sanitized = sanitized.replacing(dbipPathSecretRegex) { match in
+            "\(match.output[1].substring ?? "")REDACTED"
+        }
+        return sanitized
+    }
+
     // MARK: - Logging Methods
 
     /// 记录 TRACE 级别日志
@@ -72,8 +85,10 @@ actor AppLogger {
         function: String = #function,
         line: Int = #line
     ) {
+        let timestamp = Date()
         Task {
             await shared.log(
+                timestamp: timestamp,
                 level: .trace,
                 message: message,
                 file: file,
@@ -96,8 +111,10 @@ actor AppLogger {
         function: String = #function,
         line: Int = #line
     ) {
+        let timestamp = Date()
         Task {
             await shared.log(
+                timestamp: timestamp,
                 level: .debug,
                 message: message,
                 file: file,
@@ -120,8 +137,10 @@ actor AppLogger {
         function: String = #function,
         line: Int = #line
     ) {
+        let timestamp = Date()
         Task {
             await shared.log(
+                timestamp: timestamp,
                 level: .info,
                 message: message,
                 file: file,
@@ -144,8 +163,10 @@ actor AppLogger {
         function: String = #function,
         line: Int = #line
     ) {
+        let timestamp = Date()
         Task {
             await shared.log(
+                timestamp: timestamp,
                 level: .warning,
                 message: message,
                 file: file,
@@ -170,14 +191,17 @@ actor AppLogger {
         function: String = #function,
         line: Int = #line
     ) {
+        let timestamp = Date()
+        let errorDescription = error?.localizedDescription
         Task {
-            let fullMessage = if let error = error {
-                "\(message) - Error: \(error.localizedDescription)"
+            let fullMessage = if let errorDescription {
+                "\(message) - Error: \(errorDescription)"
             } else {
                 message
             }
 
             await shared.log(
+                timestamp: timestamp,
                 level: .error,
                 message: fullMessage,
                 file: file,
@@ -202,14 +226,17 @@ actor AppLogger {
         function: String = #function,
         line: Int = #line
     ) {
+        let timestamp = Date()
+        let errorDescription = error?.localizedDescription
         Task {
-            let fullMessage = if let error = error {
-                "\(message) - Error: \(error.localizedDescription)"
+            let fullMessage = if let errorDescription {
+                "\(message) - Error: \(errorDescription)"
             } else {
                 message
             }
 
             await shared.log(
+                timestamp: timestamp,
                 level: .critical,
                 message: fullMessage,
                 file: file,
@@ -224,12 +251,14 @@ actor AppLogger {
     /// 内部日志记录方法
     ///
     /// - Parameters:
+    ///   - timestamp: 同步捕获的时间戳
     ///   - level: 日志级别
     ///   - message: 日志消息
     ///   - file: 源文件路径
     ///   - function: 函数名
     ///   - line: 行号
     private func log(
+        timestamp: Date,
         level: LogLevel,
         message: String,
         file: String,
@@ -243,8 +272,9 @@ actor AppLogger {
 
         // 创建日志条目
         let entry = LogEntry(
+            timestamp: timestamp,
             level: level,
-            message: message,
+            message: Self.redactSecrets(in: message),
             file: file,
             function: function,
             line: line

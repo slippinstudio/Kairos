@@ -507,6 +507,17 @@ const translations = [
   ['正在应用 DNS...', 'Applying DNS…', '正在应用 DNS...', '正在套用 DNS…'],
   ['已应用当前 DNS', 'Current DNS Applied', '已应用当前 DNS', '已套用目前 DNS'],
   ['点击关闭提示', 'Click to dismiss', '点击关闭提示', '點擊關閉提示'],
+  ['将导入 %lld 个应用控制场景、%lld 个 DNS 控制场景以及 Mihomo 内核配置（保留当前 API Key）。\n\n此操作将覆盖上述配置，是否继续？', 'This will import %lld app-control scenes, %lld DNS-control scenes, and the Mihomo configuration (keeping your existing API keys).\n\nThis will overwrite the settings above. Continue?', '将导入 %lld 个应用控制场景、%lld 个 DNS 控制场景以及 Mihomo 内核配置（保留当前 API Key）。\n\n此操作将覆盖上述配置，是否继续？', '將匯入 %lld 個 App 控制場景、%lld 個 DNS 控制場景以及 Mihomo 核心設定（保留目前的 API Key）。\n\n此操作將覆寫上述設定，是否繼續？'],
+  ['存在未保存的修改', 'Unsaved Changes', '存在未保存的修改', '有尚未儲存的變更'],
+  ['继续导出', 'Export Anyway', '继续导出', '繼續匯出'],
+  ['当前有未保存的 Mihomo 或 API Key 修改，导出将只包含已保存的配置。', 'You have unsaved Mihomo or API key changes. Only saved settings will be exported.', '当前有未保存的 Mihomo 或 API Key 修改，导出将只包含已保存的配置。', '目前有尚未儲存的 Mihomo 或 API Key 變更，匯出內容只會包含已儲存的設定。'],
+  ['需要在「系统设置 → 通用 → 登录项」中批准后生效', 'Approve Kairos in System Settings → General → Login Items to take effect', '需要在「系统设置 → 通用 → 登录项」中批准后生效', '需要在「系統設定 → 一般 → 登入項目」中核准才會生效'],
+  ['打开系统设置', 'Open System Settings', '打开系统设置', '打開系統設定'],
+  ['将场景、DNS、Mihomo 设置及可选 API Key 保存为文件', 'Save scenes, DNS rules, Mihomo settings, and optional API keys to a file', '将场景、DNS、Mihomo 设置及可选 API Key 保存为文件', '將場景、DNS、Mihomo 設定與可選的 API Key 儲存為檔案'],
+  ['导出时包含 API Key', 'Include API Keys in Export', '导出时包含 API Key', '匯出時包含 API Key'],
+  ['关闭时导出的备份不含第三方数据源凭据', 'When off, exported backups omit third-party API credentials', '关闭时导出的备份不含第三方数据源凭据', '關閉時匯出的備份不會包含第三方資料來源憑證'],
+  ['凭据文件路径不能是符号链接', 'Credentials file path cannot be a symbolic link.', '凭据文件路径不能是符号链接', '憑證檔案路徑不能是符號連結'],
+  ['无法读取凭据文件：%@', 'Unable to read credentials file: %@', '无法读取凭据文件：%@', '無法讀取憑證檔案：%@'],
 ];
 
 const stateTranslations = [

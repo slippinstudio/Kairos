@@ -56,6 +56,7 @@ struct LogEntry: Identifiable, Sendable {
     /// 标记为 nonisolated：初始化器只是创建值类型实例，不涉及actor隔离
     /// 使用 Swift 标准库的字符串操作替代 NSString，避免 AppKit 依赖
     nonisolated init(
+        timestamp: Date = Date(),
         level: LogLevel,
         message: String,
         file: String = #fileID,
@@ -63,7 +64,7 @@ struct LogEntry: Identifiable, Sendable {
         line: Int = #line
     ) {
         self.id = UUID()
-        self.timestamp = Date()
+        self.timestamp = timestamp
         self.level = level
         self.message = message
 

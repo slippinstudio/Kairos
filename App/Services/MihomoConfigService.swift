@@ -88,6 +88,18 @@ class MihomoConfigService {
         userDefaults.set(data, forKey: configKey)
     }
 
+    func rawSnapshot() -> Any? {
+        userDefaults.object(forKey: configKey)
+    }
+
+    func restoreSnapshot(_ snapshot: Any?) {
+        if let snapshot {
+            userDefaults.set(snapshot, forKey: configKey)
+        } else {
+            userDefaults.removeObject(forKey: configKey)
+        }
+    }
+
 }
 
 private enum HostAppPathError: LocalizedError {

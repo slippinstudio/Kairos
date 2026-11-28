@@ -11556,6 +11556,259 @@
         }
       }
     },
+    "将导入 %lld 个应用控制场景、%lld 个 DNS 控制场景以及 Mihomo 内核配置（保留当前 API Key）。\n\n此操作将覆盖上述配置，是否继续？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This will import %lld app-control scenes, %lld DNS-control scenes, and the Mihomo configuration (keeping your existing API keys).\n\nThis will overwrite the settings above. Continue?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将导入 %lld 个应用控制场景、%lld 个 DNS 控制场景以及 Mihomo 内核配置（保留当前 API Key）。\n\n此操作将覆盖上述配置，是否继续？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將匯入 %lld 個 App 控制場景、%lld 個 DNS 控制場景以及 Mihomo 核心設定（保留目前的 API Key）。\n\n此操作將覆寫上述設定，是否繼續？"
+          }
+        }
+      }
+    },
+    "存在未保存的修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsaved Changes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存在未保存的修改"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有尚未儲存的變更"
+          }
+        }
+      }
+    },
+    "继续导出": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Anyway"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续导出"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續匯出"
+          }
+        }
+      }
+    },
+    "当前有未保存的 Mihomo 或 API Key 修改，导出将只包含已保存的配置。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have unsaved Mihomo or API key changes. Only saved settings will be exported."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前有未保存的 Mihomo 或 API Key 修改，导出将只包含已保存的配置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前有尚未儲存的 Mihomo 或 API Key 變更，匯出內容只會包含已儲存的設定。"
+          }
+        }
+      }
+    },
+    "需要在「系统设置 → 通用 → 登录项」中批准后生效": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve Kairos in System Settings → General → Login Items to take effect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要在「系统设置 → 通用 → 登录项」中批准后生效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要在「系統設定 → 一般 → 登入項目」中核准才會生效"
+          }
+        }
+      }
+    },
+    "打开系统设置": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open System Settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开系统设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開系統設定"
+          }
+        }
+      }
+    },
+    "将场景、DNS、Mihomo 设置及可选 API Key 保存为文件": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save scenes, DNS rules, Mihomo settings, and optional API keys to a file"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将场景、DNS、Mihomo 设置及可选 API Key 保存为文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將場景、DNS、Mihomo 設定與可選的 API Key 儲存為檔案"
+          }
+        }
+      }
+    },
+    "导出时包含 API Key": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include API Keys in Export"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出时包含 API Key"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出時包含 API Key"
+          }
+        }
+      }
+    },
+    "关闭时导出的备份不含第三方数据源凭据": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When off, exported backups omit third-party API credentials"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭时导出的备份不含第三方数据源凭据"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉時匯出的備份不會包含第三方資料來源憑證"
+          }
+        }
+      }
+    },
+    "凭据文件路径不能是符号链接": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credentials file path cannot be a symbolic link."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "凭据文件路径不能是符号链接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "憑證檔案路徑不能是符號連結"
+          }
+        }
+      }
+    },
+    "无法读取凭据文件：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to read credentials file: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取凭据文件：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取憑證檔案：%@"
+          }
+        }
+      }
+    },
     "California": {
       "extractionState": "manual",
       "localizations": {

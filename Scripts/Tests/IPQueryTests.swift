@@ -5,6 +5,7 @@ enum AppLogger {
     nonisolated static func debug(_ message: String) {}
     nonisolated static func info(_ message: String) {}
     nonisolated static func warning(_ message: String) {}
+    nonisolated static func error(_ message: String) {}
 }
 
 private final class FixtureProtocol: URLProtocol {

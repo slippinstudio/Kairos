@@ -48,8 +48,13 @@ struct KairosExportData: Codable {
 
     // MARK: - API Keys
 
+    /// 是否在导出时包含了 API Key（nil 视为旧版导出，包含 API Key）
+    let includesAPIKeys: Bool?
+
     /// API Key 配置
     let apiKeys: APIKeyExportData
+
+    var containsAPIKeys: Bool { includesAPIKeys ?? true }
 
     // MARK: - Mihomo
 
@@ -65,11 +70,13 @@ struct KairosExportData: Codable {
     ///   - dnsControlScenes: DNS 控制场景列表
     ///   - apiKeys: API Key 配置
     ///   - mihomoConfig: Mihomo 配置
+    ///   - includesAPIKeys: 是否包含 API Key
     init(
         appControlScenes: [NetworkScene],
         dnsControlScenes: [DNSScene],
         apiKeys: APIKeyExportData,
-        mihomoConfig: MihomoConfig
+        mihomoConfig: MihomoConfig,
+        includesAPIKeys: Bool = true
     ) {
         self.version = Self.currentVersion
         self.exportedAt = Date()
@@ -77,11 +84,12 @@ struct KairosExportData: Codable {
         self.appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown"
         self.appControlScenes = appControlScenes
         self.dnsControlScenes = dnsControlScenes
+        self.includesAPIKeys = includesAPIKeys
         self.apiKeys = apiKeys
         self.mihomoConfig = mihomoConfig
     }
 
-    /// 自定义解码：兼容 version 1 导出文件（缺少 mihomoConfig 字段）
+    /// 自定义解码：兼容 version 1 导出文件（缺少 mihomoConfig 字段）及缺少 includesAPIKeys 的旧版导出
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         version = try container.decode(Int.self, forKey: .version)
@@ -96,6 +104,7 @@ struct KairosExportData: Codable {
         appVersion = try container.decode(String.self, forKey: .appVersion)
         appControlScenes = try Self.normalizeApps(container.decode([NetworkScene].self, forKey: .appControlScenes))
         dnsControlScenes = try Self.normalizeDNS(container.decode([DNSScene].self, forKey: .dnsControlScenes))
+        includesAPIKeys = try container.decodeIfPresent(Bool.self, forKey: .includesAPIKeys)
         apiKeys = try container.decode(APIKeyExportData.self, forKey: .apiKeys)
         if version == 1 {
             mihomoConfig = try container.decodeIfPresent(MihomoConfig.self, forKey: .mihomoConfig) ?? .default
@@ -183,6 +192,34 @@ struct APIKeyExportData: Codable {
 
     // MARK: - Convenience Initializer
 
+    static let empty = APIKeyExportData(
+        ipinfoToken: "",
+        ipapiKey: "",
+        dbipKey: "",
+        ipwhoisKey: "",
+        abuseipdbKey: "",
+        ip2locationKey: "",
+        ipregistryKey: ""
+    )
+
+    init(
+        ipinfoToken: String,
+        ipapiKey: String,
+        dbipKey: String,
+        ipwhoisKey: String,
+        abuseipdbKey: String,
+        ip2locationKey: String,
+        ipregistryKey: String
+    ) {
+        self.ipinfoToken = ipinfoToken
+        self.ipapiKey = ipapiKey
+        self.dbipKey = dbipKey
+        self.ipwhoisKey = ipwhoisKey
+        self.abuseipdbKey = abuseipdbKey
+        self.ip2locationKey = ip2locationKey
+        self.ipregistryKey = ipregistryKey
+    }
+
     /// 从 APIKeyManager 创建导出数据
     @MainActor
     init(from manager: APIKeyManager) {
@@ -197,7 +234,7 @@ struct APIKeyExportData: Codable {
 
     /// 应用到 APIKeyManager
     @MainActor
-    func apply(to manager: APIKeyManager) {
+    func apply(to manager: APIKeyManager) throws {
         manager.ipinfoToken = ipinfoToken
         manager.ipapiKey = ipapiKey
         manager.dbipKey = dbipKey
@@ -205,7 +242,7 @@ struct APIKeyExportData: Codable {
         manager.abuseipdbKey = abuseipdbKey
         manager.ip2locationKey = ip2locationKey
         manager.ipregistryKey = ipregistryKey
-        manager.saveAPIKeys()
+        try manager.saveAPIKeys(allowOverwriteCorrupt: true)
     }
 }
 

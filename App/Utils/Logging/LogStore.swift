@@ -42,7 +42,7 @@ final class LogStore {
     private let logRetentionDays = 7
 
     /// 默认日志保留天数
-    private static let defaultLogRetentionDays = 7
+    private nonisolated static let defaultLogRetentionDays = 7
 
     /// 批量更新缓冲区
     private var pendingEntries: [LogEntry] = []
@@ -57,8 +57,17 @@ final class LogStore {
     /// 批量更新阈值（条目数）
     private let batchUpdateThreshold: Int = 10
 
+    /// 日志目录
+    private let logsDir: URL
+
+    /// 当前日志文件对应的日期字符串
+    private var currentDateString: String
+
+    /// 是否已永久关闭（退出阶段阻止延迟异步日志任务重新写入）
+    private var isClosed = false
+
     /// 日志文件路径
-    let logFileURL: URL
+    private(set) var logFileURL: URL
 
     /// 文件写入队列（串行，确保写入顺序）
     private let fileQueue = DispatchQueue(
@@ -75,18 +84,21 @@ final class LogStore {
         // 确定日志文件路径
         let logsDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Kairos/Logs", isDirectory: true)
+        self.logsDir = logsDir
 
-        // 创建日志目录
-        try? FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        // 创建并收紧日志目录权限
+        Self.ensureSecureLogDirectory(at: logsDir)
         Self.cleanupExpiredLogFiles(in: logsDir)
 
         // 日志文件名包含日期（使用 ISO 8601 日期格式）
-        let dateString = Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))
-        logFileURL = logsDir.appendingPathComponent("kairos-\(dateString).log")
+        let dateString = Self.dateString(for: Date())
+        self.currentDateString = dateString
+        let initialLogURL = logsDir.appendingPathComponent("kairos-\(dateString).log")
+        logFileURL = initialLogURL
 
         // 初始化文件写入器
         fileWriter = LogFileWriter(
-            fileURL: logFileURL,
+            fileURL: initialLogURL,
             queue: fileQueue,
             maxFileSize: maxLogFileSize
         )
@@ -109,6 +121,21 @@ final class LogStore {
     /// - 文件写入在后台队列异步执行
     /// - UI更新使用批量机制（0.5秒或10条）
     func append(_ entry: LogEntry) {
+        guard !isClosed else { return }
+
+        let entryDate = Self.dateString(for: entry.timestamp)
+        if entryDate != currentDateString {
+            currentDateString = entryDate
+            let nextURL = logsDir.appendingPathComponent("kairos-\(entryDate).log")
+            logFileURL = nextURL
+            fileWriter.switchFile(to: nextURL)
+            let directory = logsDir
+            fileQueue.async {
+                Self.ensureSecureLogDirectory(at: directory)
+                Self.cleanupExpiredLogFiles(in: directory)
+            }
+        }
+
         // ✅ 立即写入文件（防止崩溃丢失）
         writeToFile(entry)
 
@@ -119,6 +146,18 @@ final class LogStore {
         if pendingEntries.count >= batchUpdateThreshold {
             flushPendingEntries()
         }
+    }
+
+    func close(finalEntry: LogEntry? = nil) {
+        guard !isClosed else { return }
+        if let finalEntry {
+            append(finalEntry)
+        }
+        isClosed = true
+        batchUpdateTask?.cancel()
+        batchUpdateTask = nil
+        flushPendingEntries()
+        fileWriter.close(permanently: true)
     }
 
     /// 清空所有日志
@@ -155,7 +194,32 @@ final class LogStore {
         fileWriter.write(logLine, synchronize: shouldSync)
     }
 
-    private static func cleanupExpiredLogFiles(in directory: URL) {
+    private nonisolated static func dateString(for date: Date) -> String {
+        let components = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let year = components.year ?? 1970
+        let month = components.month ?? 1
+        let day = components.day ?? 1
+        return String(format: "%04d-%02d-%02d", year, month, day)
+    }
+
+    private nonisolated static func isSymlink(at url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0 && (info.st_mode & S_IFMT) == S_IFLNK
+    }
+
+    private nonisolated static func ensureSecureLogDirectory(at directory: URL) {
+        guard !isSymlink(at: directory) else { return }
+        try? FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        guard !isSymlink(at: directory) else { return }
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+    }
+
+    private nonisolated static func cleanupExpiredLogFiles(in directory: URL) {
+        guard !isSymlink(at: directory) else { return }
         let cutoffDate = Calendar.current.date(
             byAdding: .day,
             value: -defaultLogRetentionDays,
@@ -169,7 +233,7 @@ final class LogStore {
             return
         }
 
-        for fileURL in fileURLs where fileURL.pathExtension == "log" {
+        for fileURL in fileURLs where fileURL.pathExtension == "log" && !isSymlink(at: fileURL) {
             let values = try? fileURL.resourceValues(forKeys: [.contentModificationDateKey])
             let modifiedAt = values?.contentModificationDate ?? .distantPast
             if modifiedAt < cutoffDate {
@@ -259,10 +323,11 @@ struct LogStatistics {
 /// 此类独立于 MainActor，解决 Swift 6 的并发隔离问题。
 /// 所有文件操作都在指定的串行队列上执行。
 final class LogFileWriter: @unchecked Sendable {
-    private let fileURL: URL
+    private var fileURL: URL
     private let queue: DispatchQueue
     private let maxFileSize: Int
     private var fileHandle: FileHandle?
+    private var isPermanentlyClosed = false
 
     init(fileURL: URL, queue: DispatchQueue, maxFileSize: Int) {
         self.fileURL = fileURL
@@ -270,12 +335,36 @@ final class LogFileWriter: @unchecked Sendable {
         self.maxFileSize = maxFileSize
     }
 
+    func switchFile(to newURL: URL) {
+        queue.async { [weak self] in
+            guard let self, !self.isPermanentlyClosed else { return }
+            if let handle = self.fileHandle {
+                self.fileHandle = nil
+                try? handle.synchronize()
+                try? handle.close()
+            }
+            self.fileURL = newURL
+        }
+    }
+
+    private static func isSymlink(at url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0 && (info.st_mode & S_IFMT) == S_IFLNK
+    }
+
     private func openForAppend() throws -> FileHandle {
         if let fileHandle { return fileHandle }
-        if !FileManager.default.fileExists(atPath: fileURL.path) {
-            try Data().write(to: fileURL, options: .withoutOverwriting)
+        let directory = fileURL.deletingLastPathComponent()
+        guard !Self.isSymlink(at: directory), !Self.isSymlink(at: fileURL) else {
+            throw CocoaError(.fileWriteNoPermission)
         }
-        let handle = try FileHandle(forWritingTo: fileURL)
+        let fd = Darwin.open(fileURL.path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EACCES)
+        }
+        // Apply 0600 on the already-opened descriptor so umask never weakens or follows symlinks.
+        _ = fchmod(fd, 0o600)
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         try handle.seekToEnd()
         fileHandle = handle
         return handle
@@ -287,7 +376,7 @@ final class LogFileWriter: @unchecked Sendable {
     ///   - synchronize: 是否立即同步到磁盘
     func write(_ logLine: String, synchronize: Bool) {
         queue.async { [weak self] in
-            guard let self else { return }
+            guard let self, !self.isPermanentlyClosed else { return }
 
             do {
                 let data = Data(logLine.utf8)
@@ -308,6 +397,9 @@ final class LogFileWriter: @unchecked Sendable {
     }
 
     private func rotate(handle: FileHandle, size: UInt64, appending data: Data) throws {
+        guard !Self.isSymlink(at: fileURL) else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
         let target = maxFileSize / 2
         var payload = Data()
         if data.count < target {
@@ -332,14 +424,28 @@ final class LogFileWriter: @unchecked Sendable {
                 payload.append(contentsOf: data.suffix(target))
             }
         }
-        try payload.write(to: fileURL, options: .atomic)
+        let directory = fileURL.deletingLastPathComponent()
+        let tempURL = directory.appendingPathComponent(".\(fileURL.lastPathComponent).\(UUID().uuidString).tmp")
+        guard FileManager.default.createFile(
+            atPath: tempURL.path,
+            contents: payload,
+            attributes: [.posixPermissions: 0o600]
+        ) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: tempURL, options: .usingNewMetadataOnly)
+        _ = chmod(fileURL.path, 0o600)
         fileHandle = nil
         try handle.close()
     }
 
     /// 关闭文件句柄
-    nonisolated func close() {
+    nonisolated func close(permanently: Bool = false) {
         queue.sync {
+            if permanently {
+                isPermanentlyClosed = true
+            }
             if let handle = fileHandle {
                 fileHandle = nil
                 do {

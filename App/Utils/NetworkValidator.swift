@@ -10,29 +10,9 @@ import Foundation
 /// 网络地址验证工具
 ///
 /// ## 功能特性
-/// - IPv4 地址格式验证
-/// - MAC 地址格式验证（支持 `:` 和 `-` 分隔符）
-///
-/// ## 性能优化
-/// - P2-1 修复：正则表达式定义为静态常量，避免每次调用都重新编译
+/// - IPv4 / IPv6 地址格式验证
+/// - MAC 地址格式验证（支持 `:`、`-` 和无分隔符格式）
 struct NetworkValidator {
-
-    // MARK: - Static Regex Patterns
-
-    /// MAC 地址正则表达式（静态常量，编译期创建）
-    ///
-    /// **格式支持**：
-    /// - `xx:xx:xx:xx:xx:xx` （冒号分隔）
-    /// - `xx-xx-xx-xx-xx-xx` （连字符分隔）
-    ///
-    /// **性能优化**：
-    /// - 使用 `static let` 避免每次调用都创建 NSRegularExpression 对象
-    /// - 使用 `try!` 确保正则表达式在编译期检查（而非运行期静默失败）
-    ///
-    /// **P2-1 修复**：原代码使用 `try? NSRegularExpression(...)`，每次调用 `isValidMAC()` 都重新编译正则
-    private static let macPattern = try! NSRegularExpression(
-        pattern: "^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$"
-    )
 
     // MARK: - Public API
 
@@ -102,9 +82,6 @@ struct NetworkValidator {
     /// - `00:1A:2B:3C:4D:5E` （冒号分隔，标准格式）
     /// - `00-1A-2B-3C-4D-5E` （连字符分隔）
     /// - `0:1a:2b:3c:4d:5e` （省略前导零，macOS arp 命令输出格式）
-    ///
-    /// **性能优化**：
-    /// - 使用静态正则表达式常量（`macPattern`），避免每次调用都重新编译
     ///
     /// **示例**：
     /// ```swift
