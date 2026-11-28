@@ -37,8 +37,32 @@ import UserNotifications
 final class NetworkMonitor {
     // MARK: - Published State
 
-    var currentRouterIP: String = "-"
-    var currentRouterMAC: String = "-"
+    nonisolated enum GatewayIdentity: Sendable {
+        case refreshing
+        case identityUnavailable(ip: String?)
+        case confirmed(ip: String, mac: String)
+        case disconnected
+
+        var permitsAppControl: Bool {
+            switch self {
+            case .confirmed, .disconnected: true
+            case .refreshing, .identityUnavailable: false
+            }
+        }
+    }
+
+    private(set) var gatewayIdentity: GatewayIdentity = .refreshing
+    var currentRouterIP: String {
+        switch gatewayIdentity {
+        case let .confirmed(ip, _): ip
+        case let .identityUnavailable(ip): ip ?? "-"
+        case .refreshing, .disconnected: "-"
+        }
+    }
+    var currentRouterMAC: String {
+        if case let .confirmed(_, mac) = gatewayIdentity { return mac }
+        return "-"
+    }
     var currentNetworkName: String = "-"
     var currentNetworkType: String = "-"
     var activeNetworks: [RouterInfoService.NetworkInfo] = []
@@ -48,7 +72,7 @@ final class NetworkMonitor {
 
     private var pathMonitor: NWPathMonitor?
     private var networkUpdateTask: Task<Void, Never>?
-    private var isRefreshingNetworkInfo = false
+    private var pathStatus: NWPath.Status?
     private var helperStatusObserver: NSObjectProtocol?
     private var scenes: [NetworkScene] = []
     private var dnsScenes: [DNSScene] = []
@@ -200,7 +224,6 @@ final class NetworkMonitor {
                 self?.scheduleNetworkInfoUpdate()
             }
         }
-        scheduleNetworkInfoUpdate()
 
         AppLogger.info("✅ 网络监控已启动")
     }
@@ -213,7 +236,9 @@ final class NetworkMonitor {
         pathMonitor = nil
         networkUpdateTask?.cancel()
         networkUpdateTask = nil
-        isRefreshingNetworkInfo = false
+        pathStatus = nil
+        gatewayIdentity = .refreshing
+        matchedScenes = []
         sceneMatchRevision += 1
         _ = dnsApplicationState.update(nil)
         currentMatchedDNSScene = nil
@@ -240,74 +265,81 @@ final class NetworkMonitor {
     /// - 监听器运行在专用后台队列（避免阻塞主线程）
     /// - 网络变化时触发异步更新
     private func setupNetworkMonitoring() {
-        pathMonitor = NWPathMonitor()
+        let monitor = NWPathMonitor()
+        pathMonitor = monitor
         let queue = DispatchQueue(label: "com.kairos.networkmonitor", qos: .userInitiated)
 
-        pathMonitor?.pathUpdateHandler = { [weak self] _ in
-            guard let self = self else { return }
-
-            // 网络状态变化，触发异步更新
+        monitor.pathUpdateHandler = { [weak self, weak monitor] path in
+            guard let self, let monitor else { return }
             Task { @MainActor in
+                guard self.pathMonitor === monitor else { return }
+                self.pathStatus = path.status
                 self.scheduleNetworkInfoUpdate()
             }
         }
 
-        pathMonitor?.start(queue: queue)
+        monitor.start(queue: queue)
         AppLogger.debug("NWPathMonitor 已启动在后台队列")
     }
 
     private func scheduleNetworkInfoUpdate() {
-        guard pathMonitor != nil else { return }
-        isRefreshingNetworkInfo = true
+        guard let pathStatus else { return }
+        networkUpdateTask?.cancel()
+        gatewayIdentity = .refreshing
+        matchedScenes = []
         sceneMatchRevision += 1
         _ = dnsApplicationState.update(nil)
         currentMatchedDNSScene = nil
         sceneMatchRetryTask?.cancel()
         sceneMatchRetryTask = nil
-        // A slow XPC reply from the previous network must not overwrite a newer refresh.
-        networkUpdateTask?.cancel()
+
+        if pathStatus == .unsatisfied {
+            publishNetworkInfo(.disconnected, networks: [])
+            return
+        }
         networkUpdateTask = Task {
-            await updateNetworkInfoAsync()
+            await updateNetworkInfoAsync(pathStatus: pathStatus)
         }
     }
 
-    @concurrent private func updateNetworkInfoAsync() async {
-        var routerIP = routerInfoService.getRouterIP()
-        var routerMAC = "-"
-        for attempt in 0..<3 {
-            guard !Task.isCancelled else { return }
+    @concurrent private func updateNetworkInfoAsync(pathStatus: NWPath.Status) async {
+        guard pathStatus == .satisfied else {
+            await publishNetworkInfo(.identityUnavailable(ip: routerInfoService.getRouterIP()), networks: routerInfoService.getAllActiveNetworks())
+            return
+        }
+
+        for delay in [0, 2, 5, 10] {
             do {
+                if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
+                try Task.checkCancellation()
                 let gateway = try await DNSManager.shared.getCurrentGateway()
-                routerIP = gateway.ip ?? "-"
-                routerMAC = gateway.mac ?? "-"
-                if gateway.ip == nil || gateway.mac != nil { break }
-                // A newly connected interface may not have resolved its gateway yet.
-                if attempt < 2 {
-                    try await Task.sleep(nanoseconds: 500_000_000)
+                if let ip = gateway.ip, let mac = gateway.mac {
+                    await publishNetworkInfo(.confirmed(ip: ip, mac: mac), networks: routerInfoService.getAllActiveNetworks())
+                    return
                 }
+                let ip = gateway.ip ?? routerInfoService.getRouterIP()
+                await publishNetworkInfo(.identityUnavailable(ip: ip), networks: routerInfoService.getAllActiveNetworks())
+                if ip == nil { return }
             } catch is CancellationError {
                 return
             } catch {
-                routerIP = routerInfoService.getRouterIP()
+                guard !Task.isCancelled else { return }
                 AppLogger.warning("无法通过 Helper 获取网关 MAC: \(error.localizedDescription)")
-                break
+                let ip = routerInfoService.getRouterIP()
+                await publishNetworkInfo(.identityUnavailable(ip: ip), networks: routerInfoService.getAllActiveNetworks())
+                guard ip != nil, await DNSManager.shared.isHelperInstalled else { return }
             }
         }
-        let networks = routerInfoService.getAllActiveNetworks()
+    }
+
+    private func publishNetworkInfo(_ identity: GatewayIdentity, networks: [RouterInfoService.NetworkInfo]) {
         guard !Task.isCancelled else { return }
-        let updatedIP = routerIP
-        let updatedMAC = routerMAC
-        await MainActor.run {
-            guard !Task.isCancelled else { return }
-            self.currentRouterIP = updatedIP
-            self.currentRouterMAC = updatedMAC
-            self.activeNetworks = networks
-            self.isRefreshingNetworkInfo = false
-            self.updateDisplayInfo()
-            AppLogger.info("网络信息已更新: \(self.currentNetworkType), 路由器=\(updatedIP), MAC=\(updatedMAC)")
-            self.requestSceneMatch(triggeredByNetworkChange: true)
-            self.checkAndHandleDNSSceneMatch()
-        }
+        gatewayIdentity = identity
+        activeNetworks = networks
+        updateDisplayInfo()
+        AppLogger.info("网络信息已更新: \(currentNetworkType), 路由器=\(currentRouterIP), MAC=\(currentRouterMAC)")
+        requestSceneMatch(triggeredByNetworkChange: true)
+        checkAndHandleDNSSceneMatch()
     }
 
     /// 更新显示信息
@@ -335,7 +367,7 @@ final class NetworkMonitor {
         pendingSceneMatchTriggeredByNetworkChange =
             pendingSceneMatchTriggeredByNetworkChange || triggeredByNetworkChange
 
-        guard sceneMatchTask == nil, !isRefreshingNetworkInfo else { return }
+        guard sceneMatchTask == nil, gatewayIdentity.permitsAppControl else { return }
 
         sceneMatchTask = Task { [weak self] in
             await self?.processPendingSceneMatches()
@@ -343,7 +375,7 @@ final class NetworkMonitor {
     }
 
     private func processPendingSceneMatches() async {
-        while hasPendingSceneMatch && !Task.isCancelled && !isRefreshingNetworkInfo {
+        while hasPendingSceneMatch && !Task.isCancelled && gatewayIdentity.permitsAppControl {
             hasPendingSceneMatch = false
             let triggeredByNetworkChange = pendingSceneMatchTriggeredByNetworkChange
             pendingSceneMatchTriggeredByNetworkChange = false
@@ -358,7 +390,7 @@ final class NetworkMonitor {
     }
 
     private func scheduleAppLaunchRetryIfNeeded() {
-        guard !pendingAppsToLaunch.isEmpty, !Task.isCancelled, !isRefreshingNetworkInfo else { return }
+        guard !pendingAppsToLaunch.isEmpty, !Task.isCancelled, gatewayIdentity.permitsAppControl else { return }
 
         sceneMatchRetryTask = Task { [weak self] in
             do {
@@ -387,11 +419,15 @@ final class NetworkMonitor {
     /// - Parameter triggeredByNetworkChange: 是否由网络变化触发（决定通知策略）
     private func checkAndHandleSceneMatch(triggeredByNetworkChange: Bool) async {
         let revision = sceneMatchRevision
-        let newMatches = sceneMatchingEngine.matchScenes(
-            routerIP: currentRouterIP,
-            routerMAC: currentRouterMAC,
-            availableScenes: scenes
-        )
+        let newMatches: [NetworkScene]
+        switch gatewayIdentity {
+        case let .confirmed(ip, mac):
+            newMatches = sceneMatchingEngine.matchScenes(routerIP: ip, routerMAC: mac, availableScenes: scenes)
+        case .disconnected:
+            newMatches = []
+        case .refreshing, .identityUnavailable:
+            return
+        }
         matchedScenes = newMatches
         let controlled: [String: AppControlApplication]
         do {
@@ -421,7 +457,7 @@ final class NetworkMonitor {
             guard !Task.isCancelled, revision == sceneMatchRevision else { return }
             do {
                 let outcome = try await appControlService.quit(application) {
-                    revision == self.sceneMatchRevision && !self.isRefreshingNetworkInfo
+                    revision == self.sceneMatchRevision && self.gatewayIdentity.permitsAppControl
                 }
                 appControlState.recordQuit(outcome)
                 switch outcome {
@@ -569,32 +605,20 @@ final class NetworkMonitor {
         }
     }
 
-    // MARK: - Public Methods - DNS Scene Refresh
-
-    /// 手动触发 DNS 场景匹配
-    ///
-    /// ## 使用场景
-    /// - Helper 安装成功后，主动触发一次 DNS 场景匹配
-    /// - 确保已开启的 DNS 场景能够立即生效
-    func refreshDNSSceneMatching() {
-        AppLogger.info("🔄 手动触发 DNS 场景匹配")
-        checkAndHandleDNSSceneMatch()
-    }
-
     // MARK: - Private Methods - DNS Scene Matching
 
     private func checkAndHandleDNSSceneMatch() {
-        guard pathMonitor != nil, !isRefreshingNetworkInfo else { return }
+        guard case let .confirmed(ip, mac) = gatewayIdentity else { return }
         currentMatchedDNSScene = dnsSceneMatchingEngine.matchDNSScene(
-            routerIP: currentRouterIP,
-            routerMAC: currentRouterMAC,
+            routerIP: ip,
+            routerMAC: mac,
             availableScenes: dnsScenes
         )
 
         let configuration = currentMatchedDNSScene.flatMap { scene in
             activeNetworks.isEmpty ? nil : DNSSceneApplicationState.Configuration(
-                routerIP: currentRouterIP,
-                routerMAC: currentRouterMAC.lowercased(),
+                routerIP: ip,
+                routerMAC: mac.lowercased(),
                 primaryDNS: scene.primaryDNS,
                 secondaryDNS: scene.secondaryDNS,
                 interfaces: Array(Set(activeNetworks.map(\.interface))).sorted()
@@ -609,7 +633,6 @@ final class NetworkMonitor {
         let revision = dnsApplicationState.revision
         Task { @MainActor in
             var failures: [String] = []
-            var successCount = 0
             for interface in configuration.interfaces {
                 guard dnsApplicationState.canContinue(configuration, revision: revision) else { break }
                 let result: (Bool, String?) = await withCheckedContinuation { continuation in
@@ -621,17 +644,8 @@ final class NetworkMonitor {
                         continuation.resume(returning: (success, error))
                     }
                 }
-                if result.0 {
-                    successCount += 1
-                } else {
+                if !result.0 {
                     failures.append("\(interface): \(result.1 ?? L10n.string("无法应用 DNS 配置更改"))")
-                }
-            }
-            if successCount > 0, dnsApplicationState.canContinue(configuration, revision: revision) {
-                do {
-                    try await DNSManager.shared.flushDNSCacheForMaintenance()
-                } catch {
-                    failures.append(error.localizedDescription)
                 }
             }
             if !failures.isEmpty {

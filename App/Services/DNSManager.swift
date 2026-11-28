@@ -21,13 +21,36 @@ final class DNSManager {
 
     var currentPrimaryDNS: String = "-"
     var currentSecondaryDNS: String = "-"
-    var isHelperInstalled = false
+    enum HelperStatus: Equatable {
+        case unsupportedSigning, notInstalled, requiresApproval, enabledUnhealthy(String?), healthy
+
+        var isEnabled: Bool {
+            switch self {
+            case .enabledUnhealthy, .healthy: true
+            default: false
+            }
+        }
+    }
+
+    private(set) var helperStatus: HelperStatus = .notInstalled {
+        didSet {
+            if oldValue.isEnabled != helperStatus.isEnabled || (oldValue == .healthy) != (helperStatus == .healthy) {
+                NotificationCenter.default.post(name: .kairosHelperAvailabilityDidChange, object: nil)
+            }
+        }
+    }
+    var isHelperInstalled: Bool { helperStatus.isEnabled }
+    private let teamIdentifier = DNSManager.currentTeamIdentifier()
 
     private let helperIdentifier = "studio.slippindylan.BrewKit.Kairos.helper"
     private let daemonPlistName = "studio.slippindylan.BrewKit.Kairos.helper.plist"
     private var helperConnection: NSXPCConnection?
     private var dnsConfigurationStore: SCDynamicStore?
-    private var isValidatingHelper = false
+    private enum HelperOperation { case idle, probing, mutating }
+    private var helperOperation: HelperOperation = .idle
+    private var pendingUnregistration: Task<Void, Error>?
+    private var helperGeneration = 0
+    var isChangingHelperRegistration: Bool { helperOperation == .mutating }
     private var hasAttemptedAutomaticRepair = false
 
     private var helperService: SMAppService {
@@ -42,10 +65,6 @@ final class DNSManager {
     private var bundledDaemonPlistURL: URL {
         Bundle.main.bundleURL
             .appendingPathComponent("Contents/Library/LaunchDaemons/\(daemonPlistName)")
-    }
-
-    var helperRequiresApproval: Bool {
-        helperService.status == .requiresApproval
     }
 
     private init() {
@@ -83,248 +102,227 @@ final class DNSManager {
     // MARK: - Helper Service
 
     func checkHelperStatus() {
-        let status = helperService.status
-        let wasInstalled = isHelperInstalled
-        isHelperInstalled = status == .enabled
-        if wasInstalled != isHelperInstalled {
-            NotificationCenter.default.post(name: .kairosHelperAvailabilityDidChange, object: nil)
+        guard teamIdentifier != nil else {
+            helperStatus = .unsupportedSigning
+            return
         }
-        AppLogger.debug("Helper service status: \(status.rawValue)")
+        switch helperService.status {
+        case .enabled:
+            if !helperStatus.isEnabled { helperStatus = .enabledUnhealthy(nil) }
+        case .requiresApproval: helperStatus = .requiresApproval
+        default: helperStatus = .notInstalled
+        }
+    }
+
+    func openHelperApprovalSettings() {
+        checkHelperStatus()
+        guard helperStatus == .requiresApproval else { return }
+        SMAppService.openSystemSettingsLoginItems()
     }
 
     func installHelper(completion: @escaping (Bool, Error?) -> Void) {
-        guard FileManager.default.isExecutableFile(atPath: bundledHelperURL.path) else {
-            finishHelperOperation(
-                .failure(HelperServiceError.missingBundledHelper(bundledHelperURL.path)),
-                completion: completion
-            )
-            return
+        changeHelperRegistration(completion: completion) { generation in
+            guard FileManager.default.isExecutableFile(atPath: self.bundledHelperURL.path) else {
+                throw HelperServiceError.missingBundledHelper(self.bundledHelperURL.path)
+            }
+            guard FileManager.default.fileExists(atPath: self.bundledDaemonPlistURL.path) else {
+                throw HelperServiceError.missingLaunchDaemonPlist(self.bundledDaemonPlistURL.path)
+            }
+            if self.helperStatus == .requiresApproval {
+                self.openHelperApprovalSettings()
+                throw HelperServiceError.requiresApproval
+            }
+            if !self.isHelperInstalled { try self.registerHelper() }
+            do {
+                _ = try await self.verifyHelper(generation: generation, allowRepair: true)
+            } catch {
+                self.recordHelperHealthFailure(error)
+                throw error
+            }
         }
-
-        guard FileManager.default.fileExists(atPath: bundledDaemonPlistURL.path) else {
-            finishHelperOperation(
-                .failure(HelperServiceError.missingLaunchDaemonPlist(bundledDaemonPlistURL.path)),
-                completion: completion
-            )
-            return
-        }
-
-        invalidateHelperConnection()
-
-        let service = helperService
-        if service.status == .requiresApproval {
-            SMAppService.openSystemSettingsLoginItems()
-            finishHelperOperation(.failure(HelperServiceError.requiresApproval), completion: completion)
-            return
-        }
-        if service.status == .enabled {
-            reregisterHelper(openSystemSettingsOnApproval: true, completion: completion)
-            return
-        }
-        registerHelper(service, openSystemSettingsOnApproval: true, completion: completion)
     }
 
     func uninstallHelper(completion: @escaping (Bool, Error?) -> Void) {
-        invalidateHelperConnection()
-
-        let service = helperService
-        guard service.status != .notRegistered else {
-            clearRegisteredHelperFingerprint()
-            finishHelperOperation(.success(()), completion: completion)
-            return
-        }
-
-        service.unregister { [weak self] error in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                if let error {
-                    finishHelperOperation(.failure(error), completion: completion)
-                    return
-                }
-                clearRegisteredHelperFingerprint()
-                finishHelperOperation(.success(()), completion: completion)
+        changeHelperRegistration(completion: completion) { _ in
+            self.invalidateHelperConnection()
+            if self.helperService.status != .notRegistered {
+                try await self.helperService.unregister()
             }
+            self.clearRegisteredHelperFingerprint()
         }
     }
 
-    private func reregisterHelper(
-        openSystemSettingsOnApproval: Bool,
-        completion: @escaping (Bool, Error?) -> Void
-    ) {
-        invalidateHelperConnection()
-        let service = helperService
-        service.unregister { [weak self] error in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                let currentService = helperService
-                if let error, currentService.status != .notRegistered {
-                    finishHelperOperation(.failure(error), completion: completion)
-                    return
-                }
-                registerHelper(
-                    currentService,
-                    openSystemSettingsOnApproval: openSystemSettingsOnApproval,
-                    completion: completion
-                )
-            }
-        }
-    }
-
-    private func registerHelper(
-        _ service: SMAppService,
-        openSystemSettingsOnApproval: Bool,
-        completion: @escaping (Bool, Error?) -> Void
-    ) {
-        do {
-            try service.register()
-
-            switch service.status {
-            case .enabled:
-                recordRegisteredHelperFingerprint()
-                finishHelperOperation(.success(()), completion: completion)
-            case .requiresApproval:
-                if openSystemSettingsOnApproval {
-                    SMAppService.openSystemSettingsLoginItems()
-                }
-                finishHelperOperation(.failure(HelperServiceError.requiresApproval), completion: completion)
-            case .notRegistered, .notFound:
-                finishHelperOperation(
-                    .failure(HelperServiceError.registrationDidNotEnableService),
-                    completion: completion
-                )
-            @unknown default:
-                finishHelperOperation(.failure(HelperServiceError.unknownStatus), completion: completion)
-            }
-        } catch {
-            if service.status == .requiresApproval {
-                if openSystemSettingsOnApproval {
-                    SMAppService.openSystemSettingsLoginItems()
-                }
-                finishHelperOperation(.failure(HelperServiceError.requiresApproval), completion: completion)
-                return
-            }
-            finishHelperOperation(.failure(error), completion: completion)
-        }
-    }
-
-    private func finishHelperOperation(
-        _ result: Result<Void, Error>,
-        completion: @escaping (Bool, Error?) -> Void
+    private func changeHelperRegistration(
+        completion: @escaping (Bool, Error?) -> Void,
+        action: @escaping @MainActor (Int) async throws -> Void
     ) {
         checkHelperStatus()
-        PermissionManager.shared.refresh()
+        guard teamIdentifier != nil else {
+            completion(false, HelperServiceError.unsupportedSigning)
+            return
+        }
+        guard !isChangingHelperRegistration else {
+            completion(false, HelperServiceError.operationInProgress)
+            return
+        }
+        // Finish the system unregister already in flight, but revoke its permission to reinstall.
+        let pendingUnregistration = self.pendingUnregistration
+        self.pendingUnregistration = nil
+        helperGeneration += 1
+        let generation = helperGeneration
+        helperOperation = .mutating
+        hasAttemptedAutomaticRepair = false
+        Task {
+            let result: Result<Void, Error>
+            if let pendingUnregistration {
+                if case .failure(let error) = await pendingUnregistration.result {
+                    AppLogger.warning(L10n.format("先前 Helper 注销失败：%@", error.localizedDescription))
+                }
+                checkHelperStatus()
+            }
+            do {
+                try await action(generation)
+                result = .success(())
+            } catch {
+                result = .failure(error)
+            }
+            helperOperation = .idle
+            checkHelperStatus()
+            switch result {
+            case .success: completion(true, nil)
+            case .failure(let error): completion(false, error)
+            }
+        }
+    }
 
-        switch result {
-        case .success:
-            NotificationCenter.default.post(name: .kairosHelperAvailabilityDidChange, object: nil)
-            completion(true, nil)
-        case .failure(let error):
-            completion(false, error)
+    private func registerHelper() throws {
+        let service = helperService
+        do {
+            try service.register()
+        } catch {
+            if service.status == .requiresApproval {
+                clearRegisteredHelperFingerprint()
+                throw HelperServiceError.requiresApproval
+            }
+            throw error
+        }
+        checkHelperStatus()
+        // A new registration replaces any fingerprint left by an external removal.
+        clearRegisteredHelperFingerprint()
+        switch helperStatus {
+        case .healthy, .enabledUnhealthy: break
+        case .requiresApproval: throw HelperServiceError.requiresApproval
+        default: throw HelperServiceError.registrationDidNotEnableService
         }
     }
 
     func validateHelperIfNeeded() {
-        guard helperService.status == .enabled, !isValidatingHelper else { return }
-        guard let bundledVersion = bundledHelperVersion(),
-              let bundledFingerprint = bundledHelperFingerprint() else {
-            AppLogger.error("无法读取 Bundle 内 Helper 的版本或指纹")
-            return
-        }
-
-        guard let registeredFingerprint = UserDefaults.standard.string(
-            forKey: Self.registeredHelperFingerprintKey
-        ) else {
-            attemptAutomaticRepair(reason: "现有 Helper 尚未登记 Bundle 指纹")
-            return
-        }
-
-        if registeredFingerprint != bundledFingerprint {
-            attemptAutomaticRepair(reason: "Bundle 内 Helper executable 或 LaunchDaemon plist 已更新")
-            return
-        }
-
-        isValidatingHelper = true
-        runningHelperVersion { [weak self] result in
-            guard let self else { return }
-            isValidatingHelper = false
-
-            switch result {
-            case .success(let runningVersion) where runningVersion == bundledVersion:
-                UserDefaults.standard.set(
-                    bundledFingerprint,
-                    forKey: Self.registeredHelperFingerprintKey
-                )
-                AppLogger.info(
-                    "Helper 版本验证通过: \(runningVersion.shortVersion) (\(runningVersion.buildVersion))"
-                )
-                NotificationCenter.default.post(name: .kairosHelperAvailabilityDidChange, object: nil)
-            case .success(let runningVersion):
-                attemptAutomaticRepair(
-                    reason: "Helper 版本不一致: 运行中 \(runningVersion.shortVersion) "
-                        + "(\(runningVersion.buildVersion))，Bundle \(bundledVersion.shortVersion) "
-                        + "(\(bundledVersion.buildVersion))"
-                )
-            case .failure(let error):
-                attemptAutomaticRepair(reason: "Helper 健康检查失败: \(error.localizedDescription)")
+        checkHelperStatus()
+        guard case .enabledUnhealthy = helperStatus, helperOperation == .idle else { return }
+        checkHelperHealth { result in
+            if case .failure(let error) = result, !(error is CancellationError) {
+                AppLogger.error(L10n.string("Helper 健康检查失败"), error: error)
             }
         }
     }
 
-    private func attemptAutomaticRepair(reason: String) {
-        guard !hasAttemptedAutomaticRepair else {
-            AppLogger.error("Helper 自动修复已尝试，本次不再重试: \(reason)")
+    func checkHelperHealth(completion: @escaping (Result<String, Error>) -> Void) {
+        checkHelperStatus()
+        guard isHelperInstalled else {
+            completion(.failure(helperStatus == .unsupportedSigning
+                ? HelperServiceError.unsupportedSigning : HelperServiceError.unavailable))
             return
         }
+        guard helperOperation == .idle else {
+            completion(.failure(HelperServiceError.operationInProgress))
+            return
+        }
+        helperOperation = .probing
+        let generation = helperGeneration
+        Task {
+            let result: Result<String, Error>
+            do {
+                let version = try await verifyHelper(generation: generation, allowRepair: !hasAttemptedAutomaticRepair)
+                result = .success(version.shortVersion)
+            } catch {
+                result = .failure(error)
+            }
+            if generation == helperGeneration {
+                helperOperation = .idle
+                checkHelperStatus()
+                if case .failure(let error) = result { recordHelperHealthFailure(error) }
+            }
+            completion(result)
+        }
+    }
 
+    private func recordHelperHealthFailure(_ error: Error) {
+        checkHelperStatus()
+        if isHelperInstalled { helperStatus = .enabledUnhealthy(error.localizedDescription) }
+    }
+
+    private func verifyHelper(generation: Int, allowRepair: Bool) async throws -> HelperVersion {
+        guard let bundledVersion = bundledHelperVersion() else {
+            throw HelperServiceError.invalidBundledHelper
+        }
+        let fingerprint = try bundledHelperFingerprint()
+        let runningVersion = try await probeHelper(generation: generation)
+        guard generation == helperGeneration else { throw CancellationError() }
+        checkHelperStatus()
+        guard isHelperInstalled else { throw HelperServiceError.unavailable }
+        let previousFingerprint = UserDefaults.standard.string(forKey: Self.registeredHelperFingerprintKey)
+        let fingerprintChanged = previousFingerprint.map { $0 != fingerprint } ?? false
+        if runningVersion == bundledVersion && !fingerprintChanged {
+            UserDefaults.standard.set(fingerprint, forKey: Self.registeredHelperFingerprintKey)
+            helperStatus = .healthy
+            return runningVersion
+        }
+
+        helperStatus = .enabledUnhealthy(HelperServiceError.helperChanged.localizedDescription)
+        guard allowRepair else { throw HelperServiceError.helperChanged }
         hasAttemptedAutomaticRepair = true
-        isValidatingHelper = true
-        AppLogger.warning("开始自动重新注册 Helper: \(reason)")
+        AppLogger.warning(L10n.string("Helper 版本或已登记的指纹发生变化，正在重新注册"))
+        invalidateHelperConnection()
+        let unregister = Task { try await helperService.unregister() }
+        pendingUnregistration = unregister
+        let result = await unregister.result
+        guard generation == helperGeneration else { throw CancellationError() }
+        pendingUnregistration = nil
+        try result.get()
+        clearRegisteredHelperFingerprint()
+        try registerHelper()
+        return try await verifyHelper(generation: generation, allowRepair: false)
+    }
 
-        reregisterHelper(openSystemSettingsOnApproval: false) { [weak self] success, error in
-            guard let self else { return }
-            isValidatingHelper = false
-
-            if success {
-                AppLogger.info("Helper 自动重新注册成功")
-            } else {
-                AppLogger.error(
-                    "Helper 自动重新注册失败",
-                    error: error ?? HelperServiceError.registrationDidNotEnableService
-                )
-            }
+    private func probeHelper(generation: Int) async throws -> HelperVersion {
+        guard generation == helperGeneration else { throw CancellationError() }
+        do {
+            return try await runningHelperVersion()
+        } catch {
+            guard generation == helperGeneration else { throw CancellationError() }
+            checkHelperStatus()
+            guard isHelperInstalled else { throw error }
+            return try await runningHelperVersion()
         }
     }
 
-    private func runningHelperVersion(
-        completion: @escaping (Result<HelperVersion, Error>) -> Void
-    ) {
-        performHelperRequest(
-            operation: "读取 Helper 版本",
-            timeoutNanoseconds: 5_000_000_000,
-            invoke: { proxy, reply in
-                proxy.getVersion(reply: reply)
-            }
-        ) { [weak self] shortVersionResult in
-            guard let self else { return }
-            switch shortVersionResult {
-            case .failure(let error):
-                completion(.failure(error))
-            case .success(let shortVersion):
-                performHelperRequest(
-                    operation: "读取 Helper 构建号",
-                    timeoutNanoseconds: 5_000_000_000,
-                    invoke: { proxy, reply in
-                        proxy.getBuildVersion(reply: reply)
-                    }
-                ) { buildVersionResult in
-                    completion(
-                        buildVersionResult.map {
-                            HelperVersion(shortVersion: shortVersion, buildVersion: $0)
-                        }
-                    )
-                }
-            }
+    private func runningHelperVersion() async throws -> HelperVersion {
+        // An isolated probe can reconnect without interrupting concurrent DNS requests.
+        guard let connection = makeHelperConnection() else { throw HelperServiceError.unavailable }
+        defer { connection.invalidate() }
+        let version: String = try await withCheckedThrowingContinuation { continuation in
+            performHelperRequest(
+                operation: "读取 Helper 版本", connection: connection, timeoutNanoseconds: 5_000_000_000,
+                invoke: { $0.getVersion(reply: $1) }, completion: { continuation.resume(with: $0) }
+            )
         }
+        let build: String = try await withCheckedThrowingContinuation { continuation in
+            performHelperRequest(
+                operation: "读取 Helper 构建号", connection: connection, timeoutNanoseconds: 5_000_000_000,
+                invoke: { $0.getBuildVersion(reply: $1) }, completion: { continuation.resume(with: $0) }
+            )
+        }
+        return HelperVersion(shortVersion: version, buildVersion: build)
     }
 
     private func bundledHelperVersion() -> HelperVersion? {
@@ -353,11 +351,9 @@ final class DNSManager {
         }
     }
 
-    private func bundledHelperFingerprint() -> String? {
-        guard let helperData = try? Data(contentsOf: bundledHelperURL, options: .mappedIfSafe),
-              let plistData = try? Data(contentsOf: bundledDaemonPlistURL, options: .mappedIfSafe) else {
-            return nil
-        }
+    private func bundledHelperFingerprint() throws -> String {
+        let helperData = try Data(contentsOf: bundledHelperURL, options: .mappedIfSafe)
+        let plistData = try Data(contentsOf: bundledDaemonPlistURL, options: .mappedIfSafe)
         var hasher = SHA256()
         hasher.update(data: helperData)
         hasher.update(data: plistData)
@@ -366,65 +362,42 @@ final class DNSManager {
             .joined()
     }
 
-    private func recordRegisteredHelperFingerprint() {
-        guard let fingerprint = bundledHelperFingerprint() else {
-            AppLogger.warning("Helper 已注册，但无法记录 bundled executable 指纹")
-            return
-        }
-        UserDefaults.standard.set(fingerprint, forKey: Self.registeredHelperFingerprintKey)
-    }
-
     private func clearRegisteredHelperFingerprint() {
         UserDefaults.standard.removeObject(forKey: Self.registeredHelperFingerprintKey)
     }
 
     // MARK: - Helper Connection
 
-    private func connectToHelper(completion: @escaping (NSXPCConnection?) -> Void) {
-        guard helperService.status == .enabled else {
-            isHelperInstalled = false
-            completion(nil)
-            return
-        }
+    private func sharedHelperConnection() -> NSXPCConnection? {
+        checkHelperStatus()
+        guard isHelperInstalled else { return nil }
+        if let helperConnection { return helperConnection }
+        helperConnection = makeHelperConnection()
+        return helperConnection
+    }
 
-        if let helperConnection {
-            completion(helperConnection)
-            return
-        }
-
-        guard let helperCodeSigningRequirement = Self.peerCodeSigningRequirement(
-            identifier: helperIdentifier
-        ) else {
-            AppLogger.error("无法读取当前 App 的签名团队，拒绝连接 Helper")
-            completion(nil)
-            return
-        }
-
+    private func makeHelperConnection() -> NSXPCConnection? {
+        guard let teamIdentifier else { return nil }
+        let helperCodeSigningRequirement = "identifier \"\(helperIdentifier)\" and anchor apple generic "
+            + "and certificate leaf[subject.OU] = \"\(teamIdentifier)\""
         let connection = NSXPCConnection(machServiceName: helperIdentifier, options: .privileged)
         connection.remoteObjectInterface = NSXPCInterface(with: DNSHelperProtocol.self)
         connection.setCodeSigningRequirement(helperCodeSigningRequirement)
         connection.invalidationHandler = { [weak self, weak connection] in
             Task { @MainActor [weak self] in
                 guard let connection else { return }
-                self?.clearHelperConnection(ifCurrent: connection)
+                self?.handleConnectionLoss(connection, error: CocoaError(.xpcConnectionInvalid))
             }
         }
         connection.interruptionHandler = { [weak self, weak connection] in
             Task { @MainActor [weak self] in
                 guard let connection else { return }
-                self?.clearHelperConnection(ifCurrent: connection)
+                self?.handleConnectionLoss(connection, error: CocoaError(.xpcConnectionInterrupted))
             }
         }
 
-        helperConnection = connection
         connection.resume()
-        completion(connection)
-    }
-
-    private static func peerCodeSigningRequirement(identifier: String) -> String? {
-        guard let teamIdentifier = currentTeamIdentifier() else { return nil }
-        return "identifier \"\(identifier)\" and anchor apple generic "
-            + "and certificate leaf[subject.OU] = \"\(teamIdentifier)\""
+        return connection
     }
 
     private static func currentTeamIdentifier() -> String? {
@@ -453,75 +426,63 @@ final class DNSManager {
         helperConnection = nil
     }
 
-    private func invalidateHelperConnection(ifCurrent connection: NSXPCConnection) {
+    private func handleConnectionLoss(_ connection: NSXPCConnection, error: Error) {
         guard helperConnection === connection else { return }
         invalidateHelperConnection()
-    }
-
-    private func clearHelperConnection(ifCurrent connection: NSXPCConnection) {
-        guard helperConnection === connection else { return }
-        helperConnection = nil
+        recordHelperHealthFailure(HelperServiceError.xpcRequestFailed(error as NSError))
     }
 
     private func performHelperRequest<Response: Sendable>(
         operation: String,
+        connection: NSXPCConnection? = nil,
         timeoutNanoseconds: UInt64 = 10_000_000_000,
         invoke: @escaping (DNSHelperProtocol, @escaping (Response) -> Void) -> Void,
         completion: @escaping (Result<Response, Error>) -> Void
     ) {
         let request = HelperRequest(completion: completion)
 
-        connectToHelper { [weak self, request, invoke] connection in
-            guard let connection else {
-                request.finish(.failure(HelperServiceError.unavailable))
-                return
-            }
+        guard let connection = connection ?? sharedHelperConnection() else {
+            request.finish(.failure(helperStatus == .unsupportedSigning
+                ? HelperServiceError.unsupportedSigning : HelperServiceError.unavailable))
+            return
+        }
 
-            guard let proxy = connection.remoteObjectProxyWithErrorHandler({ [weak self, weak connection] error in
-                Task { @MainActor [weak self] in
-                    request.finish(
-                        .failure(HelperServiceError.xpcRequestFailed(error.localizedDescription))
-                    )
-                    guard let connection else { return }
-                    self?.invalidateHelperConnection(ifCurrent: connection)
-                }
-            }) as? DNSHelperProtocol else {
-                request.finish(.failure(HelperServiceError.unavailable))
-                self?.invalidateHelperConnection(ifCurrent: connection)
-                return
-            }
-
-            request.timeoutTask = Task { @MainActor [weak self, weak request] in
-                do {
-                    try await Task.sleep(nanoseconds: timeoutNanoseconds)
-                } catch {
-                    return
-                }
-                request?.finish(
-                    .failure(
-                        HelperServiceError.requestTimedOut(operation)
-                    )
+        guard let proxy = connection.remoteObjectProxyWithErrorHandler({ [weak self, weak connection] error in
+            Task { @MainActor [weak self] in
+                request.finish(
+                    .failure(HelperServiceError.xpcRequestFailed(error as NSError))
                 )
-                self?.invalidateHelperConnection(ifCurrent: connection)
+                guard let connection else { return }
+                self?.handleConnectionLoss(connection, error: error)
             }
+        }) as? DNSHelperProtocol else {
+            request.finish(.failure(HelperServiceError.unavailable))
+            handleConnectionLoss(connection, error: CocoaError(.xpcConnectionInvalid))
+            return
+        }
 
-            invoke(proxy) { response in
-                Task { @MainActor in
-                    request.finish(.success(response))
+        request.timeoutTask = Task { @MainActor [weak request] in
+            do {
+                try await Task.sleep(nanoseconds: timeoutNanoseconds)
+            } catch {
+                return
+            }
+            request?.finish(
+                .failure(
+                    HelperServiceError.requestTimedOut(operation)
+                )
+            )
+        }
+
+        invoke(proxy) { [weak self, weak connection] response in
+            Task { @MainActor in
+                request.finish(.success(response))
+                if let self, let connection, self.helperConnection === connection,
+                   case .enabledUnhealthy = self.helperStatus {
+                    self.validateHelperIfNeeded()
                 }
             }
         }
-    }
-
-    func checkHelperHealth(completion: @escaping (Result<String, Error>) -> Void) {
-        performHelperRequest(
-            operation: "健康检查",
-            timeoutNanoseconds: 5_000_000_000,
-            invoke: { proxy, reply in
-                proxy.getVersion(reply: reply)
-            },
-            completion: completion
-        )
     }
 
     func getCurrentGateway() async throws -> (ip: String?, mac: String?) {
@@ -548,7 +509,7 @@ final class DNSManager {
                     guard NetworkValidator.isValidIPv4(ip) else {
                         throw HelperServiceError.operationFailed("网关响应包含无效 IPv4 地址")
                     }
-                    if let mac {
+                    if let mac, mac != "-" {
                         guard let normalized = NetworkValidator.normalizeMAC(mac),
                               normalized != "02:00:00:00:00:00",
                               normalized != "00:00:00:00:00:00" else {
@@ -590,6 +551,7 @@ final class DNSManager {
 
         performHelperRequest(
             operation: "设置 DNS",
+            timeoutNanoseconds: 45_000_000_000,
             invoke: { proxy, reply in
                 proxy.setDNS(
                     interface: interface,
@@ -620,6 +582,7 @@ final class DNSManager {
 
         performHelperRequest(
             operation: "清除 DNS",
+            timeoutNanoseconds: 45_000_000_000,
             invoke: { proxy, reply in
                 proxy.clearDNS(interface: interface) { success, error in
                     reply((success, error))
@@ -667,6 +630,7 @@ final class DNSManager {
     func flushDNSCache() {
         performHelperRequest(
             operation: "刷新 DNS 缓存",
+            timeoutNanoseconds: 45_000_000_000,
             invoke: { proxy, reply in
                 proxy.flushDNSCache(reply: reply)
             }
@@ -686,6 +650,7 @@ final class DNSManager {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             performHelperRequest(
                 operation: "刷新 DNS 缓存",
+                timeoutNanoseconds: 45_000_000_000,
                 invoke: { proxy, reply in
                     proxy.flushDNSCache(reply: reply)
                 }
@@ -708,6 +673,7 @@ final class DNSManager {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             performHelperRequest(
                 operation: "清除 ARP 缓存",
+                timeoutNanoseconds: 20_000_000_000,
                 invoke: { proxy, reply in
                     proxy.clearARPCache { success, message in
                         reply((success, message))
@@ -798,6 +764,9 @@ final class DNSManager {
              "无法清除 DNS 协议配置":
             return L10n.string(message)
         default:
+            if let detail = message.removingPrefix("DNS_CACHE_FLUSH_AFTER_APPLY:") {
+                return L10n.format("DNS 配置已应用，但缓存刷新失败：%@", detail)
+            }
             if let interface = message.removingPrefix("未找到匹配的网络服务：") {
                 return L10n.format("未找到匹配的网络服务：%@", interface)
             }
@@ -824,9 +793,9 @@ private enum HelperServiceError: LocalizedError {
     case missingLaunchDaemonPlist(String)
     case requiresApproval
     case registrationDidNotEnableService
-    case unknownStatus
+    case unsupportedSigning, operationInProgress, invalidBundledHelper, helperChanged
     case unavailable
-    case xpcRequestFailed(String)
+    case xpcRequestFailed(NSError)
     case requestTimedOut(String)
     case operationFailed(String)
 
@@ -840,12 +809,14 @@ private enum HelperServiceError: LocalizedError {
             return L10n.string("Helper 已注册，请在系统设置的登录项中批准")
         case .registrationDidNotEnableService:
             return L10n.string("Helper 注册完成，但服务尚未启用")
-        case .unknownStatus:
-            return L10n.string("Helper 返回未知的服务状态")
+        case .unsupportedSigning: return L10n.string("请使用带有效团队签名的 Kairos 安装 Helper")
+        case .operationInProgress: return L10n.string("Helper 操作进行中")
+        case .invalidBundledHelper: return L10n.string("无法读取内置 Helper 的版本或指纹")
+        case .helperChanged: return L10n.string("Helper 与当前应用版本不匹配")
         case .unavailable:
             return L10n.string("Helper 未启用或无法连接")
-        case .xpcRequestFailed(let message):
-            return L10n.format("Helper 通信失败：%@", message)
+        case .xpcRequestFailed(let error):
+            return L10n.format("Helper 通信失败：%@", "\(error.domain) (\(error.code)): \(error.localizedDescription)")
         case .requestTimedOut(let operation):
             return L10n.format("Helper %@超时，操作结果未知", L10n.string(operation))
         case .operationFailed(let message):

@@ -42,21 +42,46 @@ enum PermissionType {
 }
 
 /// 权限状态
-struct PermissionStatus {
-    let type: PermissionType
-    var isGranted: Bool
-    var isRequired: Bool  // 是否必需
+enum PermissionStatus {
+    case accessibility(granted: Bool)
+    case helper(DNSManager.HelperStatus)
+
+    var type: PermissionType {
+        switch self {
+        case .accessibility: .accessibility
+        case .helper: .helperTool
+        }
+    }
+
+    var isGranted: Bool {
+        switch self {
+        case .accessibility(let granted): granted
+        case .helper(let status): status == .healthy
+        }
+    }
 
     var statusText: String {
-        isGranted ? L10n.string("已授权") : L10n.string("未授权")
+        switch self {
+        case .accessibility: isGranted ? L10n.string("已授权") : L10n.string("未授权")
+        case .helper(.unsupportedSigning): L10n.string("签名不支持")
+        case .helper(.notInstalled): L10n.string("Helper 未安装")
+        case .helper(.requiresApproval): L10n.string("等待系统批准")
+        case .helper(.enabledUnhealthy(nil)): L10n.string("已启用，连接未验证")
+        case .helper(.enabledUnhealthy): L10n.string("已启用，健康检查失败")
+        case .helper(.healthy): L10n.string("连接正常")
+        }
     }
 
-    var statusColor: NSColor {
-        if !isRequired {
-            return .systemGray
+    var detailText: String {
+        switch self {
+        case .helper(.unsupportedSigning): L10n.string("请使用带有效团队签名的 Kairos 安装 Helper")
+        case .helper(.requiresApproval): L10n.string("Helper 已注册，请在系统设置的登录项中批准")
+        case .helper(.enabledUnhealthy(let reason)): reason ?? L10n.string("点击「检查 Helper」重新验证连接")
+        default: isGranted ? type.description : type.guideText
         }
-        return isGranted ? .systemGreen : .systemOrange
     }
+
+    var statusColor: NSColor { isGranted ? .systemGreen : .systemOrange }
 }
 
 /// 统一的权限管理器
@@ -69,8 +94,11 @@ final class PermissionManager {
 
     static let shared = PermissionManager()
 
-    var permissions: [PermissionStatus] = []
-    var allRequiredGranted: Bool = false
+    private var accessibilityGranted = false
+    var permissions: [PermissionStatus] {
+        [.accessibility(granted: accessibilityGranted), .helper(DNSManager.shared.helperStatus)]
+    }
+    var allRequiredGranted: Bool { permissions.allSatisfy(\.isGranted) }
 
     @ObservationIgnored
     private let appDidBecomeActiveObserverBox = ObserverBox()
@@ -99,27 +127,8 @@ final class PermissionManager {
 
     // MARK: - 权限刷新
     func refresh() {
-        DNSManager.shared.checkHelperStatus()
-        var statuses: [PermissionStatus] = []
-
-        // 1. 辅助功能权限（网络控制功能需要）
-        statuses.append(PermissionStatus(
-            type: .accessibility,
-            isGranted: checkAccessibility(),
-            isRequired: true
-        ))
-
-        // 2. Helper Tool（DNS管理功能需要）
-        statuses.append(PermissionStatus(
-            type: .helperTool,
-            isGranted: DNSManager.shared.isHelperInstalled,
-            isRequired: true
-        ))
-
-        self.permissions = statuses
-        self.allRequiredGranted = statuses
-            .filter { $0.isRequired }
-            .allSatisfy { $0.isGranted }
+        accessibilityGranted = checkAccessibility()
+        DNSManager.shared.validateHelperIfNeeded()
     }
 
     // MARK: - 检查辅助功能权限
@@ -141,7 +150,9 @@ final class PermissionManager {
 
     // MARK: - 打开系统偏好设置
     func openAccessibilitySettings() {
-        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else {
+            preconditionFailure("Invalid Accessibility settings URL")
+        }
         NSWorkspace.shared.open(url)
     }
 
@@ -154,11 +165,10 @@ final class PermissionManager {
     func printStatus() {
         AppLogger.info("=== Kairos 权限状态 ===")
         for permission in permissions {
-            let required = permission.isRequired ? "[必需]" : "[可选]"
             let status = permission.isGranted ? "✅" : "❌"
-            AppLogger.info("\(status) \(permission.type.displayName) \(required): \(permission.statusText)")
-            if !permission.isGranted && permission.isRequired {
-                AppLogger.warning("   💡 \(permission.type.guideText)")
+            AppLogger.info("\(status) \(permission.type.displayName): \(permission.statusText)")
+            if !permission.isGranted {
+                AppLogger.warning("   💡 \(permission.detailText)")
             }
         }
         AppLogger.info("========================")

@@ -72,7 +72,7 @@ class IPDetectionUseCase {
         AppLogger.debug("🔍 开始流媒体并发测试（7个服务）")
 
         // ✅ 使用 TaskGroup + 超时控制，防止单个任务卡死
-        let streamingResults = try await withThrowingTaskGroup(of: (StreamingService, StreamingStatus).self) { group in
+        let streamingResults = await withTaskGroup(of: (StreamingService, StreamingStatus).self) { group in
             // 为每个流媒体测试设置独立的超时任务
             let services: [(StreamingService, () async throws -> StreamingStatus)] = [
                 (.tiktok, { try await self.streamingTestUseCase.testTikTok(ip: ip) }),
@@ -94,14 +94,16 @@ class IPDetectionUseCase {
                         AppLogger.debug("✅ [\(name.rawValue.uppercased())] 测试完成")
                         return (name, result)
                     } catch {
-                        try Task.checkCancellation()
-                        throw StreamingServiceError(service: name.rawValue, underlying: error)
+                        if !Task.isCancelled {
+                            AppLogger.warning(L10n.format("%@ 测试失败：%@", name.rawValue, error.localizedDescription))
+                        }
+                        return (name, StreamingTestUseCase.failedStatus)
                     }
                 }
             }
 
             var results: [(StreamingService, StreamingStatus)] = []
-            for try await (key, status) in group {
+            for await (key, status) in group {
                 results.append((key, status))
             }
             AppLogger.debug("🎯 所有流媒体测试完成，共收集 \(results.count)/7 个结果")
@@ -135,11 +137,4 @@ class IPDetectionUseCase {
 
         return tempResult
     }
-}
-
-private struct StreamingServiceError: LocalizedError {
-    let service: String
-    let underlying: Error
-
-    var errorDescription: String? { "\(service): \(underlying.localizedDescription)" }
 }

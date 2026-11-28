@@ -594,7 +594,7 @@ struct SettingsView: View {
                                     .foregroundStyle(Color(permission.statusColor))
                                     .fixedSize()
                             }
-                            Text(permission.isGranted ? permission.type.description : permission.type.guideText)
+                            Text(permission.detailText)
                                 .font(.caption)
                                 .foregroundStyle(permission.isGranted ? Color.secondary : Color.orange)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -603,7 +603,7 @@ struct SettingsView: View {
 
                         switch permission.type {
                         case .accessibility:
-                            if !permission.isGranted && permission.isRequired {
+                            if !permission.isGranted {
                                 Button("打开设置") {
                                     permissionManager.openAccessibilitySettings()
                                 }
@@ -612,12 +612,8 @@ struct SettingsView: View {
                                 .fixedSize()
                             }
                         case .helperTool:
-                            HelperActionButton(
-                                dnsManager: dnsManager,
-                                networkMonitor: networkMonitor,
-                                isInstalled: permission.isGranted
-                            )
-                            .fixedSize()
+                            HelperActionButton(dnsManager: dnsManager)
+                                .fixedSize()
                         }
                     }
                 }
@@ -629,18 +625,8 @@ struct SettingsView: View {
 
 // MARK: - Helper Action Button
 
-/// Helper 操作按钮组件
-///
-/// ## 功能
-/// - 根据安装状态显示「安装 Helper」或「卸载 Helper」按钮
-/// - 在已安装状态下检查 Helper 版本和 XPC 连接
-/// - 显示操作进度和结果反馈
-/// - 操作成功后自动刷新权限状态
-/// - 安装成功后触发 DNS 场景匹配
 private struct HelperActionButton: View {
     let dnsManager: DNSManager
-    let networkMonitor: NetworkMonitor
-    let isInstalled: Bool
 
     @State private var operation: Operation?
 
@@ -652,7 +638,8 @@ private struct HelperActionButton: View {
 
     var body: some View {
         Group {
-            if isInstalled {
+            switch dnsManager.helperStatus {
+            case .enabledUnhealthy, .healthy:
                 HStack(spacing: DesignSystem.Spacing.small) {
                     Button {
                         checkHelperHealth()
@@ -668,7 +655,10 @@ private struct HelperActionButton: View {
                     }
                     .buttonStyle(.glass)
                 }
-            } else {
+            case .requiresApproval:
+                Button("打开登录项设置") { dnsManager.openHelperApprovalSettings() }
+                    .buttonStyle(.glassProminent)
+            case .unsupportedSigning, .notInstalled:
                 Button {
                     installHelper()
                 } label: {
@@ -678,7 +668,7 @@ private struct HelperActionButton: View {
             }
         }
         .controlSize(.regular)
-        .disabled(operation != nil)
+        .disabled(operation != nil || dnsManager.isChangingHelperRegistration || dnsManager.helperStatus == .unsupportedSigning)
     }
 
     @ViewBuilder
@@ -700,17 +690,12 @@ private struct HelperActionButton: View {
 
                 if success {
                     Toast.success(L10n.string("DNS Helper 已成功安装"))
-                    // 触发 DNS 场景匹配，确保已开启的场景立即生效
-                    networkMonitor.refreshDNSSceneMatching()
-                } else if dnsManager.helperRequiresApproval {
+                } else if dnsManager.helperStatus == .requiresApproval {
                     Toast.info(L10n.string("Helper 已注册，请在系统设置的登录项中批准"))
                 } else {
                     let message = error?.localizedDescription ?? L10n.string("安装失败，请重试")
                     Toast.error(message)
                 }
-
-                // 刷新权限状态
-                PermissionManager.shared.refresh()
             }
         }
     }
@@ -727,8 +712,6 @@ private struct HelperActionButton: View {
                 case .failure(let error):
                     Toast.error(error.localizedDescription)
                 }
-
-                PermissionManager.shared.refresh()
             }
         }
     }
@@ -745,9 +728,6 @@ private struct HelperActionButton: View {
                     let message = error?.localizedDescription ?? L10n.string("卸载失败，请重试")
                     Toast.error(message)
                 }
-
-                // 刷新权限状态
-                PermissionManager.shared.refresh()
             }
         }
     }

@@ -25,7 +25,7 @@ class StreamingTestUseCase {
     private let dnsCheck: @Sendable (String) async throws -> DNSChecker.UnlockType
 
     /// 默认失败状态
-    private static let failedStatus = StreamingStatus(available: false, region: nil, unlockType: nil)
+    nonisolated static let failedStatus = StreamingStatus(available: false, region: nil, unlockType: nil)
 
     init(
         session: URLSession,
@@ -166,7 +166,7 @@ class StreamingTestUseCase {
                     region: region?.uppercased(),
                     unlockType: unlockType.displayName
                 )
-            } else if httpResponse.statusCode == 403 {
+            } else if [403, 404, 451].contains(httpResponse.statusCode) {
                 return Self.failedStatus
             }
             throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "HTTP \(httpResponse.statusCode)"])

@@ -30,6 +30,29 @@ struct LogFileWriterTests {
         precondition(retainedLines == Array(expectedLines.suffix(retainedLines.count)),
                      "Entries after rotation must be a complete suffix without duplicates or omissions")
 
+        let headroomURL = directory.appendingPathComponent("headroom.log")
+        let queue = DispatchQueue(label: "Kairos.LogHeadroomTests")
+        let headroomWriter = LogFileWriter(fileURL: headroomURL, queue: queue, maxFileSize: limit)
+        let line = "1234567\n"
+        for _ in 0...limit / line.utf8.count {
+            headroomWriter.write(line, synchronize: false)
+        }
+        queue.sync {}
+        let rotated = try Data(contentsOf: headroomURL)
+        precondition(rotated.count == limit / 2, "An aligned rotation must retain half the limit")
+        let rotatedInode = try FileManager.default.attributesOfItem(atPath: headroomURL.path)[.systemFileNumber] as? NSNumber
+        headroomWriter.write(line, synchronize: false)
+        headroomWriter.close()
+        let appended = try Data(contentsOf: headroomURL)
+        let appendedInode = try FileManager.default.attributesOfItem(atPath: headroomURL.path)[.systemFileNumber] as? NSNumber
+        precondition(rotatedInode != nil && rotatedInode == appendedInode && appended == rotated + Data(line.utf8),
+                     "The next entry must append to the same file without another rotation")
+
+        headroomWriter.write(line, synchronize: false)
+        headroomWriter.close()
+        let reopened = try Data(contentsOf: headroomURL)
+        precondition(reopened == appended + Data(line.utf8), "A missing handle must reopen for append")
+
         let oversizedURL = directory.appendingPathComponent("oversized.log")
         let oversizedWriter = LogFileWriter(
             fileURL: oversizedURL,

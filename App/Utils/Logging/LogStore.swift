@@ -268,22 +268,17 @@ final class LogFileWriter: @unchecked Sendable {
         self.fileURL = fileURL
         self.queue = queue
         self.maxFileSize = maxFileSize
+    }
 
-        // 在队列上初始化文件句柄
-        queue.sync {
-            // 如果文件不存在，创建它
-            if !FileManager.default.fileExists(atPath: fileURL.path) {
-                FileManager.default.createFile(atPath: fileURL.path, contents: nil)
-            }
-
-            // 打开文件句柄（追加模式）
-            do {
-                self.fileHandle = try FileHandle(forWritingTo: fileURL)
-                self.fileHandle?.seekToEndOfFile()
-            } catch {
-                print("❌ 无法打开日志文件: \(error.localizedDescription)")
-            }
+    private func openForAppend() throws -> FileHandle {
+        if let fileHandle { return fileHandle }
+        if !FileManager.default.fileExists(atPath: fileURL.path) {
+            try Data().write(to: fileURL, options: .withoutOverwriting)
         }
+        let handle = try FileHandle(forWritingTo: fileURL)
+        try handle.seekToEnd()
+        fileHandle = handle
+        return handle
     }
 
     /// 写入日志行
@@ -292,18 +287,19 @@ final class LogFileWriter: @unchecked Sendable {
     ///   - synchronize: 是否立即同步到磁盘
     func write(_ logLine: String, synchronize: Bool) {
         queue.async { [weak self] in
-            guard let self,
-                  let data = logLine.data(using: .utf8) else { return }
+            guard let self else { return }
 
             do {
-                // Rotation includes this entry and replaces the file handle.
-                let didRotate = try self.trimFileIfNeeded(forAppending: data)
-                guard let handle = self.fileHandle else { return }
-                if !didRotate {
+                let data = Data(logLine.utf8)
+                let handle = try self.openForAppend()
+                let size = try handle.offset()
+                if size + UInt64(data.count) > UInt64(self.maxFileSize) {
+                    try self.rotate(handle: handle, size: size, appending: data)
+                } else {
                     try handle.write(contentsOf: data)
                 }
                 if synchronize {
-                    try handle.synchronize()
+                    try self.openForAppend().synchronize()
                 }
             } catch {
                 print("❌ 日志文件写入失败: \(error.localizedDescription)")
@@ -311,49 +307,47 @@ final class LogFileWriter: @unchecked Sendable {
         }
     }
 
-    private func trimFileIfNeeded(forAppending data: Data) throws -> Bool {
-        guard let handle = fileHandle else { return false }
-
-        let currentSize = try handle.offset()
-        let incomingSize = UInt64(data.count)
-        guard currentSize + incomingSize > UInt64(maxFileSize) else {
-            return false
+    private func rotate(handle: FileHandle, size: UInt64, appending data: Data) throws {
+        let target = maxFileSize / 2
+        var payload = Data()
+        if data.count < target {
+            // Read one preceding byte to keep a line that starts exactly at the cutoff.
+            let tailLength = UInt64(target - data.count + 1)
+            let reader = try FileHandle(forReadingFrom: fileURL)
+            try reader.seek(toOffset: size - tailLength)
+            let tail = try reader.readToEnd() ?? Data()
+            try reader.close()
+            if let newline = tail.firstIndex(of: 0x0A) {
+                payload.append(contentsOf: tail.suffix(from: tail.index(after: newline)))
+            }
         }
-
-        let existingData = try Data(contentsOf: fileURL)
-        let targetKeepSize = max(maxFileSize - data.count, 0)
-        let recentData = existingData.suffix(targetKeepSize)
-
-        let trimmedData: Data
-        if let newlineIndex = recentData.firstIndex(of: 0x0A) {
-            trimmedData = Data(recentData.suffix(from: recentData.index(after: newlineIndex)))
+        if data.count <= target {
+            payload.append(data)
         } else {
-            trimmedData = Data()
+            let tail = data.suffix(target + 1)
+            if let newline = tail.dropLast().firstIndex(of: 0x0A) {
+                payload.append(contentsOf: tail.suffix(from: tail.index(after: newline)))
+            } else {
+                // A single oversized line has no usable boundary inside the retained window.
+                payload.append(contentsOf: data.suffix(target))
+            }
         }
-
-        let newPayload: Data
-        if data.count >= maxFileSize {
-            newPayload = Data(data.suffix(maxFileSize))
-        } else {
-            newPayload = trimmedData + data
-        }
-
-        try newPayload.write(to: fileURL, options: .atomic)
-        try handle.close()
+        try payload.write(to: fileURL, options: .atomic)
         fileHandle = nil
-        let replacement = try FileHandle(forWritingTo: fileURL)
-        fileHandle = replacement
-        try replacement.seekToEnd()
-        return true
+        try handle.close()
     }
 
     /// 关闭文件句柄
     nonisolated func close() {
         queue.sync {
             if let handle = fileHandle {
-                try? handle.synchronize()
-                try? handle.close()
                 fileHandle = nil
+                do {
+                    try handle.synchronize()
+                    try handle.close()
+                } catch {
+                    print("❌ 日志文件写入失败: \(error.localizedDescription)")
+                }
             }
         }
     }

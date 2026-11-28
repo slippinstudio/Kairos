@@ -38,14 +38,16 @@ struct StreamingDetectionTests {
         defer { session.invalidateAndCancel() }
         let service = StreamingTestUseCase(session: session, userAgent: "fixture", dnsCheck: { _ in .native })
 
-        StreamingFixtureProtocol.reply = { _ in (403, Data()) }
-        let blocked = try await service.testNetflix(ip: "192.0.2.1")
-        precondition(!blocked.available, "A genuine access restriction remains an unavailable result")
+        for status in [403, 404, 451] {
+            StreamingFixtureProtocol.reply = { _ in (status, Data()) }
+            let blocked = try await service.testNetflix(ip: "192.0.2.1")
+            precondition(!blocked.available, "HTTP \(status) access restriction remains an unavailable result")
+        }
         StreamingFixtureProtocol.reply = { _ in (200, Data(#"{"country":"us"}"#.utf8)) }
         let available = try await service.testNetflix(ip: "192.0.2.1")
         precondition(available.available && available.region == "US")
 
-        for status in [400, 404, 429, 503] {
+        for status in [400, 429, 503] {
             StreamingFixtureProtocol.reply = { _ in (status, Data()) }
             do {
                 _ = try await service.testNetflix(ip: "192.0.2.1")
