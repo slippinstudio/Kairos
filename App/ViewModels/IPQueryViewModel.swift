@@ -20,6 +20,8 @@ final class IPQueryViewModel {
     /// IP 地址输入（持久化存储，切换 Tab 后保留）
     var ipAddress: String = ""
 
+    @ObservationIgnored private var queryTask: Task<Void, Never>?
+    @ObservationIgnored private var queryID: UUID?
     private let service = IPQueryService()
 
     private init() {}
@@ -27,37 +29,60 @@ final class IPQueryViewModel {
     /// 查询IP信息
     /// - Parameter ip: IP地址
     func queryIP(_ ip: String) async {
-        // 清理输入
+        queryTask?.cancel()
         let trimmedIP = ip.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        // 空输入由 View 层的 disabled 处理，这里仅做防御性检查
         guard !trimmedIP.isEmpty else {
+            reset()
             return
         }
 
         AppLogger.debug("开始查询IP信息: \(trimmedIP)")
+        let id = UUID()
+        queryID = id
         isLoading = true
         errorMessage = nil
         result = nil
 
-        do {
-            let queryResult = try await service.fetchIPInfo(ip: trimmedIP)
-            result = queryResult
-            AppLogger.info("IP查询成功: \(trimmedIP)")
-        } catch let error as IPQueryError {
-            errorMessage = error.errorDescription
-            AppLogger.error("IP查询失败: \(trimmedIP), 错误: \(error.errorDescription ?? "未知错误")")
-        } catch {
-            errorMessage = L10n.format("查询失败: %@", error.localizedDescription)
-            AppLogger.error("IP查询失败: \(trimmedIP), 错误: \(error.localizedDescription)")
-        }
+        let task = Task {
+            defer {
+                if queryID == id {
+                    queryTask = nil
+                    queryID = nil
+                    isLoading = false
+                }
+            }
 
-        isLoading = false
+            do {
+                try Task.checkCancellation()
+                let queryResult = try await service.fetchIPInfo(ip: trimmedIP)
+                guard queryID == id, !Task.isCancelled else { return }
+                result = queryResult
+                AppLogger.info("IP查询成功: \(trimmedIP)")
+            } catch {
+                guard queryID == id, !Task.isCancelled, !(error is CancellationError),
+                      (error as? URLError)?.code != .cancelled else { return }
+                if let queryError = error as? IPQueryError {
+                    errorMessage = queryError.errorDescription
+                } else {
+                    errorMessage = L10n.format("查询失败: %@", error.localizedDescription)
+                }
+                AppLogger.error("IP查询失败: \(trimmedIP), 错误: \(error.localizedDescription)")
+            }
+        }
+        queryTask = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     /// 重置状态
     func reset() {
         AppLogger.debug("重置IP查询状态")
+        queryTask?.cancel()
+        queryTask = nil
+        queryID = nil
         result = nil
         errorMessage = nil
         isLoading = false

@@ -10,7 +10,7 @@ struct IPQualityNetworkToolCard: View {
                 VStack(spacing: 4) {
                     Text(viewModel.currentProgress, format: .percent.precision(.fractionLength(0)))
                         .font(.headline.monospacedDigit())
-                    Text(viewModel.currentTaskDescription)
+                    Text(viewModel.isCancelling ? L10n.string("正在取消...") : viewModel.currentTaskDescription)
                         .font(.caption)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.white.opacity(0.8))

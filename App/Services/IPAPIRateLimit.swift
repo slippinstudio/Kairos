@@ -13,12 +13,12 @@ actor IPAPIRateLimit {
             case .retryAfter(let date):
                 return L10n.format("ipapi.is 请求额度已受限，请在 %@ 后重试。", date.formatted(date: .abbreviated, time: .standard))
             case .recoveryTimeUnavailable:
-                return L10n.string("ipapi.is 返回 HTTP 429，但 Retry-After 缺失或无效，无法确定恢复时间。请检查账户额度或更换 API Key。")
+                return L10n.string("ipapi.is 返回 HTTP 429，但 Retry-After 缺失或无效。请在 10 分钟后重试。")
             }
         }
     }
 
-    private var limits: [String: LimitError] = [:]
+    private var limits: [String: (until: Date, error: LimitError)] = [:]
     private let now: @Sendable () -> Date
 
     init(now: @escaping @Sendable () -> Date = { Date() }) {
@@ -28,30 +28,29 @@ actor IPAPIRateLimit {
     func check(apiKey: String?) throws {
         let account = accountID(apiKey)
         guard let limit = limits[account] else { return }
-        if case .retryAfter(let date) = limit, date <= now() {
+        if limit.until <= now() {
             limits.removeValue(forKey: account)
             return
         }
-        throw limit
+        throw limit.error
     }
 
     func record(response: HTTPURLResponse, apiKey: String?) -> LimitError {
         let account = accountID(apiKey)
         let currentDate = now()
-        let limit: LimitError
+        let limit: (until: Date, error: LimitError)
         if let retryAfter = response.value(forHTTPHeaderField: "Retry-After"),
            let date = retryDate(retryAfter, from: currentDate) {
-            limit = .retryAfter(date)
+            limit = (date, .retryAfter(date))
         } else {
-            // No recovery deadline is known for this account; do not keep hitting a blocked endpoint.
-            limit = .recoveryTimeUnavailable(retryAfter: response.value(forHTTPHeaderField: "Retry-After"))
+            limit = (currentDate.addingTimeInterval(10 * 60),
+                     .recoveryTimeUnavailable(retryAfter: response.value(forHTTPHeaderField: "Retry-After")))
         }
-        if case .retryAfter(let previous)? = limits[account],
-           case .retryAfter(let next) = limit, previous > next {
-            return .retryAfter(previous)
+        if let previous = limits[account], previous.until > limit.until {
+            return previous.error
         }
         limits[account] = limit
-        return limit
+        return limit.error
     }
 
     private func accountID(_ key: String?) -> String {

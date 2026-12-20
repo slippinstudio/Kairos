@@ -7,6 +7,44 @@
 
 import SwiftUI
 
+struct AppSceneEditorDraft: Equatable {
+    var editingScene: NetworkScene?
+    var name: String = ""
+    var routerIP: String = ""
+    var routerMAC: String = ""
+    var controlApps: [String] = []
+
+    init(scene: NetworkScene? = nil) {
+        self.editingScene = scene
+        if let scene {
+            self.name = scene.name
+            self.routerIP = scene.routerIP
+            self.routerMAC = scene.routerMAC
+            self.controlApps = scene.controlApps
+        }
+    }
+}
+
+struct DNSSceneEditorDraft: Equatable {
+    var editingScene: DNSScene?
+    var name: String = ""
+    var routerIP: String = ""
+    var routerMAC: String = ""
+    var primaryDNS: String = ""
+    var secondaryDNS: String = ""
+
+    init(scene: DNSScene? = nil) {
+        self.editingScene = scene
+        if let scene {
+            self.name = scene.name
+            self.routerIP = scene.routerIP
+            self.routerMAC = scene.routerMAC
+            self.primaryDNS = scene.primaryDNS
+            self.secondaryDNS = scene.secondaryDNS
+        }
+    }
+}
+
 struct NetworkMonitorView: View {
     // MARK: - Environment
 
@@ -23,30 +61,36 @@ struct NetworkMonitorView: View {
 
     // 应用控制场景
     @State private var appScenes: [NetworkScene] = []
-    @State private var showingAppSceneSheet = false
-    @State private var editingAppScene: NetworkScene?
 
     // DNS控制场景
     @State private var dnsScenes: [DNSScene] = []
     @State private var dnsManager = DNSManager.shared
-    @State private var showingDNSSceneSheet = false
-    @State private var editingDNSScene: DNSScene?
     @State private var showHelperNotInstalledAlert = false
 
-    @State private var sceneLoadError: String?
+    @State private var appSceneLoadError: String?
+    @State private var dnsSceneLoadError: String?
 
     let sceneType: SceneType
+    @Binding var appSceneDraft: AppSceneEditorDraft?
+    @Binding var dnsSceneDraft: DNSSceneEditorDraft?
+
+    private var activeSceneLoadError: String? {
+        sceneType == .appControl ? appSceneLoadError : dnsSceneLoadError
+    }
+
+    private var isShowingEditor: Bool {
+        sceneType == .appControl ? appSceneDraft != nil : dnsSceneDraft != nil
+    }
 
     // MARK: - Body
 
     var body: some View {
         Group {
-            if showingAppSceneSheet {
+            if sceneType == .appControl, let draftBinding = Binding($appSceneDraft) {
                 SceneConfigSheet(
-                    scene: $editingAppScene,
-                    isEditing: editingAppScene != nil,
+                    draft: draftBinding,
                     onCancel: {
-                        showingAppSceneSheet = false
+                        appSceneDraft = nil
                         windowCoordinator.resetContentSize()
                     },
                     onSave: { newScene in
@@ -59,11 +103,11 @@ struct NetworkMonitorView: View {
                         try persistAppScenes(updated)
                     }
                 )
-            } else if showingDNSSceneSheet {
+            } else if sceneType == .dnsControl, let draftBinding = Binding($dnsSceneDraft) {
                 DNSSceneConfigSheet(
-                    scene: editingDNSScene,
+                    draft: draftBinding,
                     onCancel: {
-                        showingDNSSceneSheet = false
+                        dnsSceneDraft = nil
                         windowCoordinator.resetContentSize()
                     },
                     onSave: { newScene in
@@ -81,7 +125,9 @@ struct NetworkMonitorView: View {
             }
         }
         .onAppear {
-            windowCoordinator.resetContentSize()
+            if !isShowingEditor {
+                windowCoordinator.resetContentSize()
+            }
             loadScenes()
             refreshCurrentDNS()
         }
@@ -100,9 +146,9 @@ struct NetworkMonitorView: View {
             VStack(alignment: .leading, spacing: 20) {
                 currentNetworkGroupBox
 
-                if let sceneLoadError {
+                if let activeSceneLoadError {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(sceneLoadError).foregroundStyle(.red).textSelection(.enabled)
+                        Text(activeSceneLoadError).foregroundStyle(.red).textSelection(.enabled)
                         Button("重试", action: loadScenes)
                     }
                 } else {
@@ -115,17 +161,15 @@ struct NetworkMonitorView: View {
             PopoverNavigationBar {
                 Button("添加", systemImage: "plus") {
                     if sceneType == .appControl {
-                        editingAppScene = nil
-                        showingAppSceneSheet = true
+                        appSceneDraft = AppSceneEditorDraft()
                     } else {
-                        editingDNSScene = nil
-                        showingDNSSceneSheet = true
+                        dnsSceneDraft = DNSSceneEditorDraft()
                     }
                 }
                 .labelStyle(.iconOnly)
                 .help("添加")
                 .buttonBorderShape(.circle)
-                .disabled(sceneLoadError != nil)
+                .disabled(activeSceneLoadError != nil)
             }
         }
     }
@@ -211,8 +255,7 @@ struct NetworkMonitorView: View {
                             }),
                             isMatched: scene.isEnabled && networkMonitor.matchedScenes.contains { $0.id == scene.id },
                             onEdit: {
-                                editingAppScene = scene
-                                showingAppSceneSheet = true
+                                appSceneDraft = AppSceneEditorDraft(scene: scene)
                             },
                             onDelete: {
                                 saveWithFeedback { try persistAppScenes(appScenes.filter { $0.id != scene.id }) }
@@ -235,18 +278,23 @@ struct NetworkMonitorView: View {
             } else {
                 LazyVGrid(columns: sceneGridColumns, spacing: 12) {
                     ForEach(dnsScenes) { scene in
+                        let isMatched = scene.isEnabled && networkMonitor.currentMatchedDNSScene?.id == scene.id
                         DNSSceneCard(
                             scene: Binding(get: { scene }, set: { updatedScene in
                                 let updated = dnsScenes.map { $0.id == updatedScene.id ? updatedScene : $0 }
                                 saveWithFeedback { try persistDNSScenes(updated) }
                             }),
-                            isMatched: scene.isEnabled && networkMonitor.currentMatchedDNSScene?.id == scene.id,
+                            isMatched: isMatched,
+                            isShadowed: isShadowedDNSScene(scene),
+                            applicationStatus: isMatched ? networkMonitor.dnsApplicationStatus : .idle,
                             onEdit: {
-                                editingDNSScene = scene
-                                showingDNSSceneSheet = true
+                                dnsSceneDraft = DNSSceneEditorDraft(scene: scene)
                             },
                             onDelete: {
                                 saveWithFeedback { try persistDNSScenes(dnsScenes.filter { $0.id != scene.id }) }
+                            },
+                            onRetry: {
+                                networkMonitor.retryCurrentDNSScene()
                             },
                             onHelperNotInstalled: {
                                 showHelperNotInstalledAlert = true
@@ -264,19 +312,45 @@ struct NetworkMonitorView: View {
         [GridItem(.flexible())]
     }
 
-    /// Read both lists before publishing either one to automation.
+    private func isShadowedDNSScene(_ scene: DNSScene) -> Bool {
+        guard scene.isEnabled else { return false }
+        guard let firstMatch = dnsScenes.first(where: { candidate in
+            candidate.isEnabled &&
+                candidate.routerIP == scene.routerIP &&
+                candidate.routerMAC.caseInsensitiveCompare(scene.routerMAC) == .orderedSame
+        }) else {
+            return false
+        }
+        return firstMatch.id != scene.id
+    }
+
+    /// Load each scene store independently so corruption in one list does not block the other.
     private func loadScenes() {
+        var loadedApps = appScenes
+        var loadedDNS = dnsScenes
+
         do {
-            let loadedApps = try SceneStorage.loadScenes()
-            let loadedDNS = try DNSSceneStorage.shared.loadScenes()
+            loadedApps = try SceneStorage.loadScenes()
             appScenes = loadedApps
-            dnsScenes = loadedDNS
-            sceneLoadError = nil
-            networkMonitor.startMonitoring(scenes: loadedApps, dnsScenes: loadedDNS)
-            networkMonitor.updateScenes(loadedApps)
-            networkMonitor.updateDNSScenes(loadedDNS)
+            appSceneLoadError = nil
         } catch {
-            sceneLoadError = error.localizedDescription
+            appSceneLoadError = error.localizedDescription
+        }
+
+        do {
+            loadedDNS = try DNSSceneStorage.shared.loadScenes()
+            dnsScenes = loadedDNS
+            dnsSceneLoadError = nil
+        } catch {
+            dnsSceneLoadError = error.localizedDescription
+        }
+
+        networkMonitor.startMonitoring(scenes: loadedApps, dnsScenes: loadedDNS)
+        if appSceneLoadError == nil {
+            networkMonitor.updateScenes(loadedApps)
+        }
+        if dnsSceneLoadError == nil {
+            networkMonitor.updateDNSScenes(loadedDNS)
         }
     }
 

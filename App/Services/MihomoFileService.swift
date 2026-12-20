@@ -6,6 +6,7 @@
 //
 import Darwin
 import Foundation
+import MachO
 
 /// Mihomo 文件操作服务
 ///
@@ -15,8 +16,8 @@ import Foundation
 /// - 新文件在目标目录完成 staging 和签名后通过原子交换提交
 /// - 所有方法均以参数形式接收路径，不自行读取持久化配置，
 ///   避免与调用方（ViewModel）内存中尚未保存的编辑状态不一致
-final class MihomoFileService {
-    private let fileManager = FileManager.default
+nonisolated final class MihomoFileService: Sendable {
+    private var fileManager: FileManager { .default }
 
     // MARK: - 状态检查
 
@@ -65,30 +66,27 @@ final class MihomoFileService {
     /// - Parameter kernelPath: 内核文件路径
     /// - Throws: MihomoError
     ///
-    func backupKernel(kernelPath: String) throws {
-        AppLogger.debug("开始备份内核文件")
+    @concurrent
+    func backupKernel(kernelPath: String, beginCommit: @MainActor @Sendable () throws -> Void = {}) async throws {
         let kernelURL = try validatedExistingKernelURL(kernelPath)
         let backupURL = URL(fileURLWithPath: kernelURL.path + ".bak")
-
-        if fileManager.fileExists(atPath: backupURL.path) {
-            AppLogger.warning("备份内核失败: 备份文件已存在")
-            throw MihomoError.backupAlreadyExists
-        }
+        guard try !regularFileExists(at: backupURL) else { throw MihomoError.backupAlreadyExists }
 
         let stagingURL = uniqueStagingURL(for: backupURL)
-        do {
-            try fileManager.copyItem(at: kernelURL, to: stagingURL)
-            try preserveFilePermissions(from: kernelURL, to: stagingURL)
-            try verifyMatchingFileSize(source: kernelURL, copy: stagingURL)
-            try fileManager.moveItem(at: stagingURL, to: backupURL)
-            AppLogger.info("内核文件备份成功")
-        } catch {
-            try? fileManager.removeItem(at: stagingURL)
-            AppLogger.error("备份内核失败: \(error.localizedDescription)")
-            throw MihomoError.fileOperationFailed(
-                L10n.format("备份内核失败: %@", error.localizedDescription)
-            )
-        }
+        defer { removeIfPresent(at: stagingURL) }
+        try stageBackup(from: kernelURL, to: stagingURL)
+        try Task.checkCancellation()
+        try await beginCommit()
+        try renameExclusively(stagingURL, to: backupURL)
+        AppLogger.info("内核文件备份成功")
+    }
+
+    private func stageBackup(from kernel: URL, to staging: URL) throws {
+        try Task.checkCancellation()
+        try fileManager.copyItem(at: kernel, to: staging)
+        try preserveFilePermissions(from: kernel, to: staging)
+        try verifyMatchingFileSize(source: kernel, copy: staging)
+        try validateArm64MachO(at: staging)
     }
 
     /// 通过同目录 staging 原子替换内核文件
@@ -98,21 +96,25 @@ final class MihomoFileService {
     ///   - kernelPath: 当前生效的内核文件路径
     /// - Throws: MihomoError
     ///
-    @MainActor
-    func replaceKernel(with newKernelPath: String, kernelPath: String) async throws {
+    @concurrent
+    func replaceKernel(
+        with newKernelPath: String, kernelPath: String, beginCommit: @MainActor @Sendable () throws -> Void = {}
+    ) async throws {
         AppLogger.debug("开始原子替换内核文件: \(newKernelPath)")
         let sourceURL = try validatedRegularFileURL(newKernelPath)
         let kernelURL = try validatedExistingKernelURL(kernelPath)
         let backupURL = URL(fileURLWithPath: kernelURL.path + ".bak")
 
         try validateArm64MachO(at: sourceURL)
-        if !fileManager.fileExists(atPath: backupURL.path) {
-            try backupKernel(kernelPath: kernelURL.path)
-        } else {
-            _ = try validatedRegularFileURL(backupURL.path)
+        let backupExists = try regularFileExists(at: backupURL)
+        let stagedBackup = backupExists ? nil : uniqueStagingURL(for: backupURL)
+        defer { if let stagedBackup { removeIfPresent(at: stagedBackup) } }
+        if let stagedBackup {
+            try stageBackup(from: kernelURL, to: stagedBackup)
         }
-
-        try installKernel(from: sourceURL, at: kernelURL)
+        try await installKernel(from: sourceURL, at: kernelURL, beginCommit: beginCommit) {
+            if let stagedBackup { try self.renameExclusively(stagedBackup, to: backupURL) }
+        }
         AppLogger.info("内核文件原子替换成功")
     }
 
@@ -120,38 +122,35 @@ final class MihomoFileService {
     ///
     /// - Parameter kernelPath: 当前生效的内核文件路径
     /// - Throws: MihomoError
-    @MainActor
-    func restoreKernel(kernelPath: String) async throws {
+    @concurrent
+    func restoreKernel(kernelPath: String, beginCommit: @MainActor @Sendable () throws -> Void = {}) async throws {
         AppLogger.debug("开始恢复内核文件")
         let kernelURL = try validatedKernelDestinationURL(kernelPath)
         let backupURL = URL(fileURLWithPath: kernelURL.path + ".bak")
-        guard fileManager.fileExists(atPath: backupURL.path) else {
+        guard try regularFileExists(at: backupURL) else {
             AppLogger.error("恢复内核失败: 备份文件不存在")
             throw MihomoError.backupNotFound
         }
         let validatedBackupURL = try validatedRegularFileURL(backupURL.path)
         try validateArm64MachO(at: validatedBackupURL)
-        try installKernel(from: validatedBackupURL, at: kernelURL)
+        try await installKernel(from: validatedBackupURL, at: kernelURL, beginCommit: beginCommit) {}
         AppLogger.info("内核文件恢复成功")
     }
 
     // MARK: - 私有辅助方法
 
-    private func installKernel(from sourceURL: URL, at kernelURL: URL) throws {
+    @concurrent
+    private func installKernel(
+        from sourceURL: URL, at kernelURL: URL,
+        beginCommit: @MainActor @Sendable () throws -> Void, commitBackup: @Sendable () throws -> Void
+    ) async throws {
         let stagingURL = uniqueStagingURL(for: kernelURL)
         var stagingContainsOriginal = false
 
-        defer {
-            if !stagingContainsOriginal && fileManager.fileExists(atPath: stagingURL.path) {
-                do {
-                    try fileManager.removeItem(at: stagingURL)
-                } catch {
-                    AppLogger.warning("清理暂存内核失败: \(error.localizedDescription)")
-                }
-            }
-        }
+        defer { if !stagingContainsOriginal { removeIfPresent(at: stagingURL) } }
 
         do {
+            try Task.checkCancellation()
             try fileManager.copyItem(at: sourceURL, to: stagingURL)
             try setExecutablePermissions(at: stagingURL)
             try verifyMatchingFileSize(source: sourceURL, copy: stagingURL)
@@ -159,16 +158,21 @@ final class MihomoFileService {
             try removeQuarantine(at: stagingURL)
             try runCodeSign(["--force", "--sign", "-"], at: stagingURL)
             try runCodeSign(["--verify", "--verbose=2"], at: stagingURL)
-            try validateMihomoVersion(at: stagingURL)
+            try Task.checkCancellation()
+            try validateMihomoVersion(at: stagingURL, cancellable: true)
 
-            if fileManager.fileExists(atPath: kernelURL.path) {
+            let targetExists = try regularFileExists(at: kernelURL)
+            try Task.checkCancellation()
+            try await beginCommit()
+            try commitBackup()
+            if targetExists {
                 // Atomic swap retains the original inode for rollback, including its owner and mode.
                 try swapFiles(stagingURL, kernelURL)
                 stagingContainsOriginal = true
                 do {
                     try removeQuarantine(at: kernelURL)
                     try runCodeSign(["--verify", "--verbose=2"], at: kernelURL)
-                    try validateMihomoVersion(at: kernelURL)
+                    try validateMihomoVersion(at: kernelURL, cancellable: false)
                 } catch {
                     let verificationError = error
                     do {
@@ -176,7 +180,8 @@ final class MihomoFileService {
                         stagingContainsOriginal = false
                     } catch {
                         throw MihomoError.fileOperationFailed(
-                            "内核验证失败且回滚失败，原文件保留在 \(stagingURL.path): \(error.localizedDescription)"
+                            L10n.format("内核验证失败（%@），回滚失败（%@）。原文件保留在 %@。",
+                                        verificationError.localizedDescription, error.localizedDescription, stagingURL.path)
                         )
                     }
                     throw verificationError
@@ -189,22 +194,37 @@ final class MihomoFileService {
                     AppLogger.warning("替换成功，但清理旧内核失败: \(stagingURL.path): \(error.localizedDescription)")
                 }
             } else {
-                try fileManager.moveItem(at: stagingURL, to: kernelURL)
+                try renameExclusively(stagingURL, to: kernelURL)
                 do {
                     try removeQuarantine(at: kernelURL)
                     try runCodeSign(["--verify", "--verbose=2"], at: kernelURL)
-                    try validateMihomoVersion(at: kernelURL)
+                    try validateMihomoVersion(at: kernelURL, cancellable: false)
                 } catch {
-                    try fileManager.removeItem(at: kernelURL)
+                    removeIfPresent(at: kernelURL)
                     throw error
                 }
             }
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             AppLogger.error("内核安装失败: \(error.localizedDescription)")
             if let mihomoError = error as? MihomoError {
                 throw mihomoError
             }
             throw MihomoError.fileOperationFailed(error.localizedDescription)
+        }
+    }
+
+    private func removeIfPresent(at url: URL) {
+        if unlink(url.path) != 0 && errno != ENOENT {
+            let error = NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+            AppLogger.warning("清理文件失败: \(url.path): \(error.localizedDescription)")
+        }
+    }
+
+    private func renameExclusively(_ source: URL, to destination: URL) throws {
+        guard renameatx_np(AT_FDCWD, source.path, AT_FDCWD, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
         }
     }
 
@@ -215,7 +235,7 @@ final class MihomoFileService {
     }
 
     private func removeQuarantine(at url: URL) throws {
-        guard removexattr(url.path, "com.apple.quarantine", 0) == 0 || errno == ENOATTR else {
+        guard removexattr(url.path, "com.apple.quarantine", XATTR_NOFOLLOW) == 0 || errno == ENOATTR else {
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
         }
     }
@@ -239,40 +259,72 @@ final class MihomoFileService {
         }
     }
 
-    private func validateMihomoVersion(at url: URL) throws {
+    private func validateMihomoVersion(at url: URL, cancellable: Bool) throws {
         let task = Process()
         task.executableURL = url
         task.arguments = ["-v"]
 
-        let outputPipe = Pipe()
-        task.standardOutput = outputPipe
-        task.standardError = outputPipe
-
+        let pipe = Pipe()
+        let reader = pipe.fileHandleForReading.fileDescriptor
+        guard fcntl(reader, F_SETFL, O_NONBLOCK) == 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        task.standardOutput = pipe
+        task.standardError = pipe
         try task.run()
-        let deadline = Date().addingTimeInterval(5)
-        while task.isRunning && Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.05)
-        }
-        if task.isRunning {
-            task.terminate()
-            task.waitUntilExit()
-            throw MihomoError.fileOperationFailed("Mihomo -v timed out")
+
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        let limit = 64 * 1024
+        var output = Data()
+        var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+
+        func drain() throws -> Int {
+            let count = read(reader, &buffer, buffer.count)
+            if count > 0 {
+                output.append(contentsOf: buffer.prefix(min(count, limit - output.count)))
+            } else if count == -1 && errno != EAGAIN && errno != EINTR {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+            }
+            return count
         }
 
-        let outputData = outputPipe.fileHandleForReading.readDataToEndOfFile()
-        let output = String(data: outputData, encoding: .utf8) ?? ""
+        do {
+            while task.isRunning {
+                if cancellable { try Task.checkCancellation() }
+                guard clock.now < deadline else {
+                    throw MihomoError.fileOperationFailed(L10n.string("Mihomo 版本验证超时"))
+                }
+                if try drain() <= 0 { Thread.sleep(forTimeInterval: 0.01) }
+            }
+            // Descendants may keep writing after the direct child exits.
+            while output.count < limit, try drain() > 0 {}
+        } catch {
+            if task.isRunning {
+                task.terminate()
+                let grace = clock.now + .seconds(1)
+                while task.isRunning && clock.now < grace { Thread.sleep(forTimeInterval: 0.01) }
+                if task.isRunning { kill(task.processIdentifier, SIGKILL) }
+            }
+            task.waitUntilExit()
+            throw error
+        }
+        task.waitUntilExit()
+
+        let message = String(decoding: output, as: UTF8.self)
         guard task.terminationStatus == 0,
-              output.range(of: "mihomo|clash[ ._-]*meta", options: [.regularExpression, .caseInsensitive]) != nil else {
-            throw MihomoError.fileOperationFailed("Mihomo -v: \(output.trimmingCharacters(in: .whitespacesAndNewlines))")
+              message.range(of: "mihomo|clash[ ._-]*meta", options: [.regularExpression, .caseInsensitive]) != nil else {
+            throw MihomoError.fileOperationFailed("Mihomo -v: \(message.trimmingCharacters(in: .whitespacesAndNewlines))")
         }
     }
 
     private func validatedExistingKernelURL(_ path: String) throws -> URL {
         let url = try validatedKernelDestinationURL(path)
-        guard fileManager.fileExists(atPath: url.path) else {
+        guard try regularFileExists(at: url) else {
             throw MihomoError.kernelFileNotFound
         }
-        return try validatedRegularFileURL(url.path)
+        try validateArm64MachO(at: url)
+        return url
     }
 
     private func validatedKernelDestinationURL(_ path: String) throws -> URL {
@@ -304,7 +356,7 @@ final class MihomoFileService {
             throw MihomoError.permissionDenied
         }
 
-        if fileManager.fileExists(atPath: resolvedURL.path) {
+        if try regularFileExists(at: url) {
             _ = try validatedRegularFileURL(resolvedURL.path)
         }
         return resolvedURL
@@ -319,16 +371,24 @@ final class MihomoFileService {
         let url = URL(fileURLWithPath: expandedPath).standardizedFileURL
         let resolvedURL = url.resolvingSymlinksInPath()
         guard url.path == resolvedURL.path,
-              fileManager.fileExists(atPath: resolvedURL.path) else {
+              try regularFileExists(at: url) else {
             throw MihomoError.invalidFilePath
         }
 
-        let values = try resolvedURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-        guard values.isRegularFile == true, values.isSymbolicLink != true,
-              fileManager.isReadableFile(atPath: resolvedURL.path) else {
+        guard fileManager.isReadableFile(atPath: resolvedURL.path) else {
             throw MihomoError.invalidFilePath
         }
         return resolvedURL
+    }
+
+    private func regularFileExists(at url: URL) throws -> Bool {
+        var info = stat()
+        if lstat(url.path, &info) == -1 {
+            if errno == ENOENT { return false }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        guard info.st_mode & S_IFMT == S_IFREG else { throw MihomoError.invalidFilePath }
+        return true
     }
 
     private func expandedFilePath(_ path: String) -> String {
@@ -350,24 +410,87 @@ final class MihomoFileService {
     }
 
     private func validateArm64MachO(at url: URL) throws {
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/usr/bin/lipo")
-        task.arguments = ["-archs", url.path]
-
-        let outputPipe = Pipe()
-        task.standardOutput = outputPipe
-        task.standardError = outputPipe
-
-        try task.run()
-        let outputData = outputPipe.fileHandleForReading.readDataToEndOfFile()
-        task.waitUntilExit()
-
-        let output = String(data: outputData, encoding: .utf8) ?? ""
-        let architectures = output.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        guard task.terminationStatus == 0, architectures.contains("arm64") else {
+        let isValid = (try? Self.isArm64MachOExecutable(at: url)) == true
+        guard isValid else {
             throw MihomoError.fileOperationFailed(
                 L10n.string("所选文件不是 arm64 Mach-O 可执行文件")
             )
+        }
+    }
+
+    private static func isArm64MachOExecutable(at url: URL) throws -> Bool {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+
+        guard let headerData = try handle.read(upToCount: MemoryLayout<fat_header>.size),
+              headerData.count >= MemoryLayout<UInt32>.size else {
+            return false
+        }
+
+        let rawMagic = loadUnaligned(UInt32.self, from: headerData, offset: 0)
+        if rawMagic == MH_MAGIC_64 {
+            return try hasArm64ExecutableHeader(in: handle, at: 0)
+        }
+
+        let swappedMagic = UInt32(bigEndian: rawMagic)
+        if swappedMagic == FAT_MAGIC {
+            guard headerData.count >= MemoryLayout<fat_header>.size else { return false }
+            let nfat = Int(UInt32(bigEndian: loadUnaligned(UInt32.self, from: headerData, offset: 4)))
+            guard nfat > 0, nfat <= 32,
+                  let table = try handle.read(upToCount: nfat * MemoryLayout<fat_arch>.size),
+                  table.count == nfat * MemoryLayout<fat_arch>.size else {
+                return false
+            }
+            for index in 0..<nfat {
+                let arch = loadUnaligned(fat_arch.self, from: table, offset: index * MemoryLayout<fat_arch>.size)
+                if Int32(bigEndian: arch.cputype) == CPU_TYPE_ARM64 {
+                    let offset = UInt64(UInt32(bigEndian: arch.offset))
+                    if try hasArm64ExecutableHeader(in: handle, at: offset) {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        if swappedMagic == FAT_MAGIC_64 {
+            guard headerData.count >= MemoryLayout<fat_header>.size else { return false }
+            let nfat = Int(UInt32(bigEndian: loadUnaligned(UInt32.self, from: headerData, offset: 4)))
+            guard nfat > 0, nfat <= 32,
+                  let table = try handle.read(upToCount: nfat * MemoryLayout<fat_arch_64>.size),
+                  table.count == nfat * MemoryLayout<fat_arch_64>.size else {
+                return false
+            }
+            for index in 0..<nfat {
+                let arch = loadUnaligned(fat_arch_64.self, from: table, offset: index * MemoryLayout<fat_arch_64>.size)
+                if Int32(bigEndian: arch.cputype) == CPU_TYPE_ARM64 {
+                    let offset = UInt64(bigEndian: arch.offset)
+                    if try hasArm64ExecutableHeader(in: handle, at: offset) {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        return false
+    }
+
+    private static func hasArm64ExecutableHeader(in handle: FileHandle, at offset: UInt64) throws -> Bool {
+        try handle.seek(toOffset: offset)
+        guard let sliceData = try handle.read(upToCount: MemoryLayout<mach_header_64>.size),
+              sliceData.count == MemoryLayout<mach_header_64>.size else {
+            return false
+        }
+        let header = loadUnaligned(mach_header_64.self, from: sliceData, offset: 0)
+        return header.magic == MH_MAGIC_64
+            && header.cputype == CPU_TYPE_ARM64
+            && header.filetype == UInt32(MH_EXECUTE)
+    }
+
+    private static func loadUnaligned<T>(_ type: T.Type, from data: Data, offset: Int) -> T {
+        data.withUnsafeBytes { bytes in
+            bytes.loadUnaligned(fromByteOffset: offset, as: T.self)
         }
     }
 

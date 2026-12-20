@@ -97,14 +97,14 @@ IP 查詢也會使用設定中儲存的 ipapi.is Key。未設定時，服務商�
 ### Homebrew
 
 ```bash
-brew tap slippindylan/tap
-brew trust --tap slippindylan/tap
+brew tap slippinstudio/tap
+brew trust --tap slippinstudio/tap
 brew install --cask kairos
 ```
 
 ### DMG
 
-請從 [GitHub Releases](https://github.com/SlippinDylan/Kairos/releases) 下載最新 DMG，開啟後將 `Kairos.app` 拖入 `Applications`。
+請從 [GitHub Releases](https://github.com/slippinstudio/Kairos/releases) 下載最新 DMG，開啟後將 `Kairos.app` 拖入 `Applications`。
 
 此版本使用 Apple Development 憑證簽署，但未經 Apple 公證。從網際網路下載的 App 會被 macOS 加上隔離屬性，因此 Gatekeeper 可能阻擋第一次開啟。確認信任此版本後，可在複製 App 後移除該屬性：
 

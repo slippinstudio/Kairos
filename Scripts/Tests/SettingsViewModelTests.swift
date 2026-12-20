@@ -26,6 +26,12 @@ struct SettingsViewModelTests {
             model.mihomo = .success(config)
         }
 
+        func editMihomoConfig(_ target: SettingsViewModel, _ edit: (inout MihomoConfig) -> Void) throws {
+            var config = try target.mihomo.get()
+            edit(&config)
+            target.mihomo = .success(config)
+        }
+
         expect(!model.hasChanges, "initial settings are clean")
         model.apiKeys.ipinfoToken = "draft"
         try editConfig { $0.kernelPath = "/temporary/kernel" }
@@ -100,27 +106,83 @@ struct SettingsViewModelTests {
         expect(!manager.hasAbuseIPDBKey && manager.abuseipdbKey.isEmpty && !model.hasChanges, "whitespace-only credentials are cleared consistently")
 
         manager.ipregistryKey = "\n direct-save-fixture \t"
-        manager.saveAPIKeys()
+        try manager.saveAPIKeys()
         expect(manager.ipregistryKey == "direct-save-fixture" && defaults.string(forKey: "api_key_ipregistry") == manager.ipregistryKey, "the common save boundary also normalizes callers outside the editor")
 
         for invalidValue: Any in [Data("{broken".utf8), "wrong-type", Data("{\"kernelPath\":123}".utf8)] {
             defaults.set(invalidValue, forKey: "mihomo_config")
             let brokenModel = SettingsViewModel(configService: service, apiKeyManager: manager)
-            expect(!brokenModel.canSaveConfiguration, "bad configurations remain an explicit load error")
-            let attemptedKey = "must-not-save-\(checks)"
-            brokenModel.apiKeys.ipapiKey = attemptedKey
+            expect(!brokenModel.canSaveConfiguration, "bad configurations remain disabled until a key or recovered config can be saved")
             do {
                 try brokenModel.save()
-                fatalError("Bad configuration must block a key-only save")
+                fatalError("Bad configuration without credential edits must still reject the save")
             } catch {
-                expect(manager.ipapiKey != attemptedKey, "failed configuration load blocks credential writes too")
                 expect((defaults.object(forKey: "mihomo_config") as? NSObject) == (invalidValue as? NSObject), "failed saves preserve original configuration bytes/type")
             }
+            let decoupledKey = "decoupled-key-\(checks)"
+            brokenModel.apiKeys.ipapiKey = decoupledKey
+            expect(brokenModel.canSaveConfiguration, "API key edits remain saveable even when Mihomo config is unreadable")
+            try brokenModel.save()
+            expect(manager.ipapiKey == decoupledKey && !brokenModel.hasChanges, "saving API keys succeeds independently without overwriting corrupted Mihomo config")
+            expect((defaults.object(forKey: "mihomo_config") as? NSObject) == (invalidValue as? NSObject), "independent key save keeps corrupted Mihomo config untouched")
+
             try service.saveConfig(.default)
             brokenModel.retryConfigurationLoad()
-            expect(brokenModel.canSaveConfiguration && brokenModel.apiKeys.ipapiKey == attemptedKey, "explicit retry recovers after external repair without losing key drafts")
+            expect(brokenModel.canSaveConfiguration && brokenModel.apiKeys.ipapiKey == decoupledKey, "explicit retry recovers after external repair without erasing saved keys")
             try brokenModel.save()
             expect(!brokenModel.hasChanges, "saving works after a successful retry")
+        }
+
+        // Verify 0700/0600 file-backed credentials storage and one-time UserDefaults migration.
+        let credSuite = "Kairos.CredentialsMigration.\(UUID().uuidString)"
+        guard let legacyDefaults = UserDefaults(suiteName: credSuite) else { fatalError("Missing legacy defaults") }
+        defer { legacyDefaults.removePersistentDomain(forName: credSuite) }
+        legacyDefaults.set("legacy-ipinfo-token", forKey: "api_key_ipinfo")
+        let credRoot = directory.appendingPathComponent("secure-creds")
+        let credURL = credRoot.appendingPathComponent("credentials.json")
+        let migratedManager = APIKeyManager(userDefaults: legacyDefaults, credentialsURL: credURL)
+        expect(migratedManager.ipinfoToken == "legacy-ipinfo-token", "migration loads existing UserDefaults credentials")
+        expect(legacyDefaults.object(forKey: "api_key_ipinfo") == nil, "legacy UserDefaults keys are removed once migration file write succeeds")
+        let dirAttrs = try FileManager.default.attributesOfItem(atPath: credRoot.path)
+        let fileAttrs = try FileManager.default.attributesOfItem(atPath: credURL.path)
+        expect((dirAttrs[.posixPermissions] as? NSNumber)?.intValue == 0o700, "credentials directory requires 0700 permissions")
+        expect((fileAttrs[.posixPermissions] as? NSNumber)?.intValue == 0o600, "credentials file requires 0600 permissions")
+        let reloadedFromFile = APIKeyManager(userDefaults: legacyDefaults, credentialsURL: credURL)
+        expect(reloadedFromFile.ipinfoToken == "legacy-ipinfo-token", "credentials survive reload from file storage")
+
+        // Corrupted credentials.json must surface a load error, block key overwrites, and let Mihomo saves succeed independently.
+        let corruptURL = directory.appendingPathComponent("corrupt-creds/credentials.json")
+        try FileManager.default.createDirectory(at: corruptURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{broken-json".utf8).write(to: corruptURL)
+        let corruptManager = APIKeyManager(userDefaults: legacyDefaults, credentialsURL: corruptURL)
+        let corruptModel = SettingsViewModel(configService: service, apiKeyManager: corruptManager)
+        expect(corruptModel.apiKeyLoadError != nil, "corrupted credentials file exposes an explicit load error")
+        try editMihomoConfig(corruptModel) { $0.kernelPath = "/tmp/mihomo-independent" }
+        try corruptModel.save()
+        expect(try Data(contentsOf: corruptURL) == Data("{broken-json".utf8), "Mihomo-only save must never overwrite corrupted credentials")
+        corruptModel.apiKeys.ipinfoToken = "must-not-clobber"
+        do {
+            try corruptModel.save()
+            fatalError("Corrupted credentials file must block key writes until repaired")
+        } catch {
+            expect(try Data(contentsOf: corruptURL) == Data("{broken-json".utf8), "failed API key save leaves corrupted file untouched")
+        }
+
+        // Unwritable credentials path must roll back Mihomo config changes saved in the same transaction.
+        let blockedFile = directory.appendingPathComponent("blocked-path")
+        try Data("x".utf8).write(to: blockedFile)
+        let blockedURL = blockedFile.appendingPathComponent("credentials.json")
+        let blockedManager = APIKeyManager(userDefaults: legacyDefaults, credentialsURL: blockedURL)
+        let atomicModel = SettingsViewModel(configService: service, apiKeyManager: blockedManager)
+        let savedMihomoBeforeFailure = try service.loadConfig()
+        try editMihomoConfig(atomicModel) { $0.kernelPath = "/tmp/mihomo-rollback-target" }
+        atomicModel.apiKeys.ipapiKey = "trigger-failure"
+        do {
+            try atomicModel.save()
+            fatalError("Unwritable credentials path must fail the combined save")
+        } catch {
+            expect(try service.loadConfig() == savedMihomoBeforeFailure && atomicModel.hasChanges && blockedManager.ipapiKey.isEmpty,
+                "failed credential write rolls back Mihomo preferences and preserves user drafts")
         }
         // Older local preference objects retain their established missing-field compatibility.
         defaults.set(Data("{\"kernelPath\":\"/legacy/kernel\"}".utf8), forKey: "mihomo_config")

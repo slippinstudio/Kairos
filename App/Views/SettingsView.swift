@@ -20,7 +20,6 @@ struct SettingsView: View {
     @Environment(SettingsViewModel.self) private var settingsViewModel
     @State private var dnsManager = DNSManager.shared
     @State private var permissionManager = PermissionManager.shared
-    @State private var apiKeyManager = APIKeyManager.shared
     @State private var loginItemManager = LoginItemManager.shared
     @State private var languageController = ApplicationLanguageController.shared
     @State private var logSettings = LogSettings.shared
@@ -28,6 +27,8 @@ struct SettingsView: View {
     // 导出/导入状态
     @State private var isExporting = false
     @State private var isImporting = false
+    @State private var includeAPIKeysInExport = false
+    @State private var showExportUnsavedChangesAlert = false
     @State private var showImportConfirmAlert = false
     @State private var importedData: KairosExportData?
     @State private var showLanguageRestartAlert = false
@@ -95,6 +96,7 @@ struct SettingsView: View {
         }
         .onAppear {
             permissionManager.refresh()
+            loginItemManager.refreshStatus()
         }
         // 确认导入弹窗（需要用户操作）
         .alert("确认导入", isPresented: $showImportConfirmAlert) {
@@ -108,8 +110,20 @@ struct SettingsView: View {
             }
         } message: {
             if let data = importedData {
-                Text("将导入 \(data.appControlScenes.count) 个应用控制场景、\(data.dnsControlScenes.count) 个 DNS 控制场景、API Key 配置以及 Mihomo 内核配置。\n\n此操作将覆盖现有配置，是否继续？")
+                if data.containsAPIKeys {
+                    Text("将导入 \(data.appControlScenes.count) 个应用控制场景、\(data.dnsControlScenes.count) 个 DNS 控制场景、API Key 配置以及 Mihomo 内核配置。\n\n此操作将覆盖现有配置，是否继续？")
+                } else {
+                    Text("将导入 \(data.appControlScenes.count) 个应用控制场景、\(data.dnsControlScenes.count) 个 DNS 控制场景以及 Mihomo 内核配置（保留当前 API Key）。\n\n此操作将覆盖上述配置，是否继续？")
+                }
             }
+        }
+        .alert("存在未保存的修改", isPresented: $showExportUnsavedChangesAlert) {
+            Button("取消", role: .cancel) {}
+            Button("继续导出") {
+                performExport()
+            }
+        } message: {
+            Text("当前有未保存的 Mihomo 或 API Key 修改，导出将只包含已保存的配置。")
         }
         .alert("language.restart.title", isPresented: $showLanguageRestartAlert) {
             Button("language.restart.now") {
@@ -117,7 +131,11 @@ struct SettingsView: View {
             }
             Button("language.restart.later", role: .cancel) {}
         } message: {
-            Text("language.restart.message")
+            if settingsViewModel.hasChanges {
+                Text("当前存在未保存的配置修改，立即重启将丢失这些修改。")
+            } else {
+                Text("language.restart.message")
+            }
         }
     }
 
@@ -138,35 +156,52 @@ struct SettingsView: View {
     private var generalSettingsSection: some View {
         GroupBox {
             VStack(spacing: 0) {
-                HStack(spacing: DesignSystem.Spacing.standard) {
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.extraSmall) {
-                        Text("登录时自动启动")
-                            .font(.body)
-                        Text("登录系统后自动运行 Kairos")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
+                    HStack(spacing: DesignSystem.Spacing.standard) {
+                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.extraSmall) {
+                            Text("登录时自动启动")
+                                .font(.body)
+                            Text("登录系统后自动运行 Kairos")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer()
+
+                        Toggle("", isOn: Binding(
+                            get: { loginItemManager.isEnabled },
+                            set: { newValue in
+                                do {
+                                    if newValue {
+                                        try loginItemManager.enable()
+                                    } else {
+                                        try loginItemManager.disable()
+                                    }
+                                } catch {
+                                    AppLogger.error("更改开机自启状态失败", error: error)
+                                    Toast.error(error.localizedDescription)
+                                    loginItemManager.refreshStatus()
+                                }
+                            }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
                     }
 
-                    Spacer()
-
-                    Toggle("", isOn: Binding(
-                        get: { loginItemManager.isEnabled },
-                        set: { newValue in
-                            do {
-                                if newValue {
-                                    try loginItemManager.enable()
-                                } else {
-                                    try loginItemManager.disable()
-                                }
-                            } catch {
-                                AppLogger.error("更改开机自启状态失败", error: error)
-                                loginItemManager.refreshStatus()
+                    if loginItemManager.requiresApproval {
+                        HStack(spacing: DesignSystem.Spacing.small) {
+                            Text("需要在「系统设置 → 通用 → 登录项」中批准后生效")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                            Spacer()
+                            Button("打开系统设置") {
+                                loginItemManager.openSystemSettings()
                             }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
                         }
-                    ))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
+                    }
                 }
                 .padding(DesignSystem.Spacing.small)
 
@@ -326,7 +361,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: DesignSystem.Spacing.extraSmall) {
                         Text("导出配置")
                             .font(.body)
-                        Text("将场景、DNS、API Key 和 Mihomo 设置保存为文件")
+                        Text("将场景、DNS、Mihomo 设置及可选 API Key 保存为文件")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -334,7 +369,11 @@ struct SettingsView: View {
                     Spacer()
 
                     Button {
-                        performExport()
+                        if settingsViewModel.hasChanges {
+                            showExportUnsavedChangesAlert = true
+                        } else {
+                            performExport()
+                        }
                     } label: {
                         if isExporting {
                             ProgressView()
@@ -348,6 +387,25 @@ struct SettingsView: View {
                     .controlSize(.regular)
                     .disabled(isImporting || isExporting)
                 }
+
+                Divider()
+
+                HStack(spacing: DesignSystem.Spacing.standard) {
+                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.extraSmall) {
+                        Text("导出时包含 API Key")
+                            .font(.body)
+                        Text("关闭时导出的备份不含第三方数据源凭据")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer()
+
+                    Toggle("", isOn: $includeAPIKeysInExport)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                }
             }
             .padding(DesignSystem.Spacing.small)
         }
@@ -359,7 +417,7 @@ struct SettingsView: View {
         isExporting = true
 
         Task {
-            let result = await SettingsExportService.shared.exportSettings()
+            let result = await SettingsExportService.shared.exportSettings(includeAPIKeys: includeAPIKeysInExport)
 
             await MainActor.run {
                 isExporting = false
@@ -397,6 +455,7 @@ struct SettingsView: View {
                     break
 
                 case .failure(let error):
+                    importedData = nil
                     Toast.error(error.localizedDescription)
                 }
             }
@@ -404,8 +463,10 @@ struct SettingsView: View {
     }
 
     private func applyImportedData(_ data: KairosExportData) {
+        defer { importedData = nil }
+        let warning: String?
         do {
-            try SettingsImportService.apply(data)
+            warning = try SettingsImportService.apply(data)
         } catch {
             Toast.error(error.localizedDescription)
             return
@@ -420,9 +481,6 @@ struct SettingsView: View {
         networkMonitor.updateScenes(data.appControlScenes)
         networkMonitor.updateDNSScenes(data.dnsControlScenes)
 
-        // 清理状态
-        importedData = nil
-
         // 显示成功提示
         Toast.success(L10n.format(
             "已导入 %lld 个场景和 %lld 个 DNS 场景",
@@ -430,14 +488,30 @@ struct SettingsView: View {
             data.dnsControlScenes.count
         ))
 
+        if let warning {
+            Toast.info(warning)
+        }
         AppLogger.info("✅ 配置导入完成")
     }
 
     // MARK: - API Key Settings Section
 
+    @ViewBuilder
     private var apiKeySettingsSection: some View {
         @Bindable var settings = settingsViewModel
-        return GroupBox {
+        if let keyLoadError = settingsViewModel.apiKeyLoadError {
+            GroupBox {
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
+                    Text(keyLoadError).foregroundStyle(.red).textSelection(.enabled)
+                    Button("重试") {
+                        settingsViewModel.retryAPIKeyLoad()
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(DesignSystem.Spacing.small)
+            }
+        } else {
+            GroupBox {
             VStack(alignment: .leading, spacing: 16) {
                 // 有免费 API 的数据源（配置后使用付费版）
                 VStack(alignment: .leading, spacing: 12) {
@@ -516,6 +590,7 @@ struct SettingsView: View {
 
             }
             .padding(DesignSystem.Spacing.small)
+            }
         }
     }
 
@@ -594,7 +669,7 @@ struct SettingsView: View {
                                     .foregroundStyle(Color(permission.statusColor))
                                     .fixedSize()
                             }
-                            Text(permission.isGranted ? permission.type.description : permission.type.guideText)
+                            Text(permission.detailText)
                                 .font(.caption)
                                 .foregroundStyle(permission.isGranted ? Color.secondary : Color.orange)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -603,7 +678,7 @@ struct SettingsView: View {
 
                         switch permission.type {
                         case .accessibility:
-                            if !permission.isGranted && permission.isRequired {
+                            if !permission.isGranted {
                                 Button("打开设置") {
                                     permissionManager.openAccessibilitySettings()
                                 }
@@ -612,12 +687,8 @@ struct SettingsView: View {
                                 .fixedSize()
                             }
                         case .helperTool:
-                            HelperActionButton(
-                                dnsManager: dnsManager,
-                                networkMonitor: networkMonitor,
-                                isInstalled: permission.isGranted
-                            )
-                            .fixedSize()
+                            HelperActionButton(dnsManager: dnsManager)
+                                .fixedSize()
                         }
                     }
                 }
@@ -629,18 +700,8 @@ struct SettingsView: View {
 
 // MARK: - Helper Action Button
 
-/// Helper 操作按钮组件
-///
-/// ## 功能
-/// - 根据安装状态显示「安装 Helper」或「卸载 Helper」按钮
-/// - 在已安装状态下检查 Helper 版本和 XPC 连接
-/// - 显示操作进度和结果反馈
-/// - 操作成功后自动刷新权限状态
-/// - 安装成功后触发 DNS 场景匹配
 private struct HelperActionButton: View {
     let dnsManager: DNSManager
-    let networkMonitor: NetworkMonitor
-    let isInstalled: Bool
 
     @State private var operation: Operation?
 
@@ -652,7 +713,8 @@ private struct HelperActionButton: View {
 
     var body: some View {
         Group {
-            if isInstalled {
+            switch dnsManager.helperStatus {
+            case .enabledUnhealthy, .healthy:
                 HStack(spacing: DesignSystem.Spacing.small) {
                     Button {
                         checkHelperHealth()
@@ -668,7 +730,10 @@ private struct HelperActionButton: View {
                     }
                     .buttonStyle(.glass)
                 }
-            } else {
+            case .requiresApproval:
+                Button("打开登录项设置") { dnsManager.openHelperApprovalSettings() }
+                    .buttonStyle(.glassProminent)
+            case .unsupportedSigning, .notInstalled:
                 Button {
                     installHelper()
                 } label: {
@@ -678,7 +743,7 @@ private struct HelperActionButton: View {
             }
         }
         .controlSize(.regular)
-        .disabled(operation != nil)
+        .disabled(operation != nil || dnsManager.isChangingHelperRegistration || dnsManager.helperStatus == .unsupportedSigning)
     }
 
     @ViewBuilder
@@ -700,17 +765,12 @@ private struct HelperActionButton: View {
 
                 if success {
                     Toast.success(L10n.string("DNS Helper 已成功安装"))
-                    // 触发 DNS 场景匹配，确保已开启的场景立即生效
-                    networkMonitor.refreshDNSSceneMatching()
-                } else if dnsManager.helperRequiresApproval {
+                } else if dnsManager.helperStatus == .requiresApproval {
                     Toast.info(L10n.string("Helper 已注册，请在系统设置的登录项中批准"))
                 } else {
                     let message = error?.localizedDescription ?? L10n.string("安装失败，请重试")
                     Toast.error(message)
                 }
-
-                // 刷新权限状态
-                PermissionManager.shared.refresh()
             }
         }
     }
@@ -727,8 +787,6 @@ private struct HelperActionButton: View {
                 case .failure(let error):
                     Toast.error(error.localizedDescription)
                 }
-
-                PermissionManager.shared.refresh()
             }
         }
     }
@@ -745,9 +803,6 @@ private struct HelperActionButton: View {
                     let message = error?.localizedDescription ?? L10n.string("卸载失败，请重试")
                     Toast.error(message)
                 }
-
-                // 刷新权限状态
-                PermissionManager.shared.refresh()
             }
         }
     }

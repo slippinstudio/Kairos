@@ -39,6 +39,7 @@ struct ToastOverlay: View {
 
     /// Toast 管理器
     @State private var toastManager = ToastManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // MARK: - Body
 
@@ -46,11 +47,14 @@ struct ToastOverlay: View {
         ZStack {
             if let toast = toastManager.currentToast {
                 toastCard(for: toast)
-                    .transition(.toastTransition)
+                    .transition(reduceMotion ? .opacity : .toastTransition)
                     .id(toast.id) // 确保每个 Toast 都是独立的视图
+                    .onAppear {
+                        AccessibilityNotification.Announcement(toast.message).post()
+                    }
             }
         }
-        .animation(.spring(duration: 0.35, bounce: 0.2), value: toastManager.currentToast?.id)
+        .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.2), value: toastManager.currentToast?.id)
     }
 
     // MARK: - Toast Card
@@ -65,6 +69,7 @@ struct ToastOverlay: View {
             Image(systemName: toast.type.icon)
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(toast.type.color)
+                .accessibilityHidden(true)
 
             // 消息文本
             Text(toast.message)
@@ -76,10 +81,15 @@ struct ToastOverlay: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 10))
+        .contentShape(RoundedRectangle(cornerRadius: 10))
         .onTapGesture {
             // 点击可提前关闭
             toastManager.dismiss()
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(toast.message)
+        .accessibilityHint(L10n.string("点击关闭提示"))
     }
 
 }

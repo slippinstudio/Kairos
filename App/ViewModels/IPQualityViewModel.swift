@@ -10,13 +10,6 @@ import Foundation
 import Network
 import Observation
 
-// MARK: - Detection State
-enum DetectionState {
-    case idle       // 初始状态：显示大圆形按钮
-    case detecting  // 检测中：显示进度圈和动画
-    case completed  // 完成：显示详细结果
-}
-
 @MainActor
 @Observable
 final class IPQualityViewModel {
@@ -25,9 +18,9 @@ final class IPQualityViewModel {
     // MARK: - Published Properties
     var result: IPQualityResult?
     var isLoading = false
+    private(set) var isCancelling = false
     var errorMessage: String?
     var sourceFailures: [String] = []
-    var detectionState: DetectionState = .idle
 
     @ObservationIgnored
     private var detectionTask: Task<Void, Never>?
@@ -89,6 +82,7 @@ final class IPQualityViewModel {
     func startDetection() {
         guard !isLoading else { return }
         isLoading = true
+        isCancelling = false
         errorMessage = nil
         sourceFailures = []
         result = nil
@@ -100,12 +94,13 @@ final class IPQualityViewModel {
     }
 
     func cancelDetection() {
+        guard isLoading, !isCancelling else { return }
+        isCancelling = true
         detectionTask?.cancel()
     }
 
     func resetDetection() {
         cancelDetection()
-        detectionState = .idle
         result = nil
         errorMessage = nil
         sourceFailures = []
@@ -117,6 +112,7 @@ final class IPQualityViewModel {
         // Keep the run exclusive until cancellation has unwound all awaited work.
         defer {
             isLoading = false
+            isCancelling = false
             detectionTask = nil
         }
 

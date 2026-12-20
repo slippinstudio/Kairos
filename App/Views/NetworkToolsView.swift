@@ -3,7 +3,6 @@ import SwiftUI
 struct NetworkToolsView: View {
     @Environment(MihomoViewModel.self) private var mihomo
     @Environment(WindowCoordinator.self) private var windowCoordinator
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(NetworkToolsViewModel.self) private var maintenance
     @State private var ipQuery = IPQueryViewModel.shared
     @State private var dnsTest = DNSTestViewModel.shared
@@ -28,10 +27,8 @@ struct NetworkToolsView: View {
                                 mihomo.refreshStatus()
                             } label: {
                                 Image(systemName: "arrow.clockwise")
-                                    .symbolEffect(.rotate, options: .repeating, isActive: mihomo.isRefreshing && !reduceMotion)
                             }
                             .buttonBorderShape(.circle)
-                            .disabled(mihomo.isRefreshing)
                             .accessibilityLabel(Text("刷新内核状态"))
                             .help("刷新内核状态")
                         }
@@ -116,10 +113,13 @@ struct NetworkToolsView: View {
     }
 
     private func cancellation(for tool: NetworkTool) -> (() -> Void)? {
+        if case .kernel = tool, mihomo.canCancelOperation {
+            return mihomo.cancelActiveOperation
+        }
         if tool == .dnsTest, dnsTest.state == .testing {
             return dnsTest.cancelTest
         }
-        if tool == .ipQuality, ipQuality.isLoading {
+        if tool == .ipQuality, ipQuality.isLoading, !ipQuality.isCancelling {
             return ipQuality.cancelDetection
         }
         return nil
@@ -304,6 +304,14 @@ final class NetworkToolsViewModel {
     // MARK: - Public Methods
 
     /// 执行深度清理
+    var hasPendingWiFiRecovery: Bool {
+        service.hasPendingWiFiRecovery
+    }
+
+    func waitForWiFiRecoveryBeforeTermination(timeout: Duration = .seconds(10)) async {
+        await service.waitForWiFiRecoveryBeforeTermination(timeout: timeout)
+    }
+
     func executeDeepClean() async {
         guard !isExecuting else { return }
         isExecuting = true

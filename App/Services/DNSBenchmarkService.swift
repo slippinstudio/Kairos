@@ -7,6 +7,7 @@
 
 import Foundation
 import Network
+import os
 
 /// DNS 性能测试服务
 ///
@@ -154,29 +155,19 @@ actor DNSBenchmarkService {
             using: .udp
         )
 
+        let operation = NetworkProbeOperation<Int?>()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                let resumeLock = NSLock()
-                var hasResumed = false
-
-                func finish(_ result: Int?) {
-                    resumeLock.lock()
-                    defer { resumeLock.unlock() }
-                    guard !hasResumed else { return }
-                    hasResumed = true
-                    continuation.resume(returning: result)
-                }
-
-                connection.stateUpdateHandler = { state in
+                connection.stateUpdateHandler = { [weak connection] state in
+                    guard let connection else { return }
                     switch state {
                     case .ready:
-                        let startTime = CFAbsoluteTimeGetCurrent()
+                        let startTime = ContinuousClock.now
 
                         connection.send(content: query, completion: .contentProcessed { error in
-                            guard error == nil else {
-                                AppLogger.warning("DNS 查询发送失败: \(domain), 错误: \(error!.localizedDescription)")
-                                connection.cancel()
-                                finish(nil)
+                            if let error {
+                                AppLogger.warning("DNS 查询发送失败: \(domain), 错误: \(error.localizedDescription)")
+                                operation.finish(nil)
                                 return
                             }
 
@@ -185,41 +176,44 @@ actor DNSBenchmarkService {
                                     if let error {
                                         AppLogger.warning("DNS 查询接收失败: \(domain), 错误: \(error.localizedDescription)")
                                     }
-                                    connection.cancel()
-                                    finish(nil)
+                                    operation.finish(nil)
                                     return
                                 }
 
-                                let elapsed = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
+                                let duration = startTime.duration(to: .now)
+                                let elapsed = max(
+                                    0,
+                                    Int(duration.components.seconds * 1000) +
+                                        Int(duration.components.attoseconds / 1_000_000_000_000_000)
+                                )
                                 let isValid = Self.validateDNSResponse(
                                     data,
                                     transactionID: transactionID
                                 )
 
-                                connection.cancel()
-                                finish(isValid ? elapsed : nil)
+                                operation.finish(isValid ? elapsed : nil)
                             }
                         })
 
                     case .failed(let error):
                         AppLogger.warning("DNS 连接失败: \(domain), 错误: \(error.localizedDescription)")
-                        finish(nil)
+                        operation.finish(nil)
 
                     case .cancelled:
-                        finish(nil)
+                        operation.finish(nil)
 
                     case .setup, .preparing, .waiting:
                         break
 
                     @unknown default:
-                        finish(nil)
+                        operation.finish(nil)
                     }
                 }
 
-                connection.start(queue: .global(qos: .userInitiated))
+                operation.start(connection, continuation: continuation)
             }
         } onCancel: {
-            connection.cancel()
+            operation.finish(nil)
         }
     }
 
@@ -309,6 +303,7 @@ actor DNSBenchmarkService {
             data.append(contentsOf: bytes)
         }
         data.append(0)
+        guard data.count <= 255 else { return nil }
         return data
     }
 
@@ -327,6 +322,7 @@ actor DNSBenchmarkService {
                 return currentOffset + 2
             }
 
+            guard (length & 0xC0) == 0 else { return nil }
             let labelLength = Int(length)
             currentOffset += 1
 
@@ -346,4 +342,53 @@ actor DNSBenchmarkService {
         data.append(UInt8(value & 0xFF))
     }
 
+}
+
+// Cancellation can arrive before the continuation is installed or while callbacks are pending.
+nonisolated final class NetworkProbeOperation<Value: Sendable>: Sendable {
+    private enum State {
+        case pending
+        case running(NWConnection, CheckedContinuation<Value, Never>)
+        case finished(Value)
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State.pending)
+
+    func start(_ connection: NWConnection, continuation: CheckedContinuation<Value, Never>) {
+        let completion = state.withLock { state -> Value? in
+            switch state {
+            case .pending:
+                state = .running(connection, continuation)
+                connection.start(queue: .global(qos: .userInitiated))
+                return nil
+            case .finished(let value):
+                return .some(value)
+            case .running:
+                preconditionFailure("A network probe can only start once")
+            }
+        }
+        if let completion {
+            connection.cancel()
+            continuation.resume(returning: completion)
+        }
+    }
+
+    func finish(_ value: Value) {
+        let running = state.withLock { state -> (NWConnection, CheckedContinuation<Value, Never>)? in
+            switch state {
+            case .pending:
+                state = .finished(value)
+                return nil
+            case .running(let connection, let continuation):
+                state = .finished(value)
+                return (connection, continuation)
+            case .finished:
+                return nil
+            }
+        }
+        if let (connection, continuation) = running {
+            connection.cancel()
+            continuation.resume(returning: value)
+        }
+    }
 }

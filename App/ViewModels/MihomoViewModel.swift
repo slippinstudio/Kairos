@@ -35,13 +35,21 @@ final class MihomoViewModel {
 
     // 加载状态
     var isLoading = false
-    var isRefreshing = false
 
     // 内核下载状态
     var isDownloading = false
+    var isCancelling = false
+    private(set) var isCommitting = false
     var downloadProgress: Double?
     private var activeDownloadID: UUID?
     var downloadStatusText: String = ""
+
+    @ObservationIgnored
+    private var activeOperationTask: Task<Void, Never>?
+
+    var canCancelOperation: Bool {
+        (isLoading || isDownloading) && !isCommitting && !isCancelling
+    }
 
     struct OperationResult {
         let message: String
@@ -94,11 +102,9 @@ final class MihomoViewModel {
 
     /// 刷新所有状态
     func refreshStatus() {
-        guard !isRefreshing else { return }
         loadConfig()
         guard let snapshot = config else { return }
 
-        isRefreshing = true
         AppLogger.debug("刷新 Mihomo 状态")
 
         hostAppInstallStatus = fileService.checkHostAppInstallation(appBundlePath: snapshot.appBundlePath)
@@ -108,8 +114,14 @@ final class MihomoViewModel {
             displayName: snapshot.appDisplayName
         )
 
-        isRefreshing = false
         AppLogger.info("Mihomo 状态刷新完成")
+    }
+
+    func cancelActiveOperation() {
+        guard canCancelOperation else { return }
+        isCancelling = true
+        downloadStatusText = L10n.string("正在取消...")
+        activeOperationTask?.cancel()
     }
 
     // MARK: - 内核操作
@@ -125,14 +137,20 @@ final class MihomoViewModel {
         activeTool = .backup
         AppLogger.debug("开始备份内核操作")
         isLoading = true
+        isCancelling = false
+        isCommitting = false
 
         // 在启动异步流程前拍下配置快照，避免用户在操作进行期间于界面上
         // 修改内核路径/关联应用，导致同一次操作里读到两份不一致的配置。
 
-        Task {
+        activeOperationTask = Task {
             defer {
                 isLoading = false
+                isCancelling = false
+                isCommitting = false
                 activeTool = nil
+                activeOperationTask = nil
+                refreshStatus()
             }
             do {
                 let canProceed = try await ensureHostAppQuitIfRunning(
@@ -143,8 +161,7 @@ final class MihomoViewModel {
                     return
                 }
 
-                try fileService.backupKernel(kernelPath: snapshot.kernelPath)
-                refreshStatus()
+                try await fileService.backupKernel(kernelPath: snapshot.kernelPath, beginCommit: beginKernelCommit)
 
                 operationResults[.backup] = OperationResult(message: L10n.string("内核备份成功"), isError: false, kernelPath: snapshot.kernelPath)
                 Toast.success(L10n.string("内核备份成功"))
@@ -173,6 +190,8 @@ final class MihomoViewModel {
         AppLogger.info("开始下载并替换内核")
         activeTool = .replace
         isDownloading = true
+        isCancelling = false
+        isCommitting = false
         let downloadID = UUID()
         activeDownloadID = downloadID
         downloadProgress = nil
@@ -181,10 +200,17 @@ final class MihomoViewModel {
         // 拍下快照：下载耗时可能长达数秒，期间界面上的内核路径/下载源等
         // 字段仍可编辑，必须固定用同一份配置贯穿整个流程，不能中途改读。
 
-        Task {
+        activeOperationTask = Task {
             defer {
+                isDownloading = false
+                isCancelling = false
+                isCommitting = false
                 activeTool = nil
                 activeDownloadID = nil
+                activeOperationTask = nil
+                downloadProgress = nil
+                downloadStatusText = ""
+                refreshStatus()
             }
             do {
                 let canProceed = try await ensureHostAppQuitIfRunning(
@@ -193,26 +219,15 @@ final class MihomoViewModel {
                     onWaiting: { self.downloadStatusText = L10n.string("等待应用退出...") }
                 )
                 guard canProceed else {
-                    isDownloading = false
-                    downloadStatusText = ""
                     return
                 }
 
                 try await downloadAndReplaceKernel(config: snapshot, downloadID: downloadID)
-                downloadService.cleanupTemporaryFiles()
-                refreshStatus()
 
-                isDownloading = false
-                downloadProgress = nil
-                downloadStatusText = ""
                 operationResults[.replace] = OperationResult(message: L10n.string("内核替换成功"), isError: false, kernelPath: snapshot.kernelPath)
                 Toast.success(L10n.string("内核替换成功"))
                 AppLogger.info("内核替换操作完成")
             } catch {
-                isDownloading = false
-                downloadProgress = nil
-                downloadStatusText = ""
-                downloadService.cleanupTemporaryFiles()
                 handleError(error, for: .replace, kernelPath: snapshot.kernelPath)
             }
         }
@@ -221,13 +236,17 @@ final class MihomoViewModel {
     /// 从 GitHub 下载最新预发布内核并替换当前内核文件
     /// - Parameter config: 操作开始时拍下的配置快照（而非实时读取 `self.config`）
     private func downloadAndReplaceKernel(config: MihomoConfig, downloadID: UUID) async throws {
-        downloadStatusText = L10n.string("正在下载内核...")
-        let downloadedPath = try await downloadService.downloadLatestKernel(
+        downloadStatusText = L10n.string("正在获取版本信息...")
+        let downloadedKernel = try await downloadService.downloadLatestKernel(
             releasesURL: config.githubReleasesURL,
             filenameTemplate: config.kernelFilenameTemplate
         ) { [weak self] progress in
             Task { @MainActor [weak self] in
-                guard let self, self.activeDownloadID == downloadID, self.isDownloading else { return }
+                guard let self,
+                      self.activeDownloadID == downloadID,
+                      self.isDownloading,
+                      !self.isCancelling,
+                      !self.isCommitting else { return }
                 self.downloadProgress = progress
                 if let progress, progress < 1.0 {
                     self.downloadStatusText = L10n.format("正在下载... %lld%%", Int(progress * 100))
@@ -239,13 +258,27 @@ final class MihomoViewModel {
             }
         }
 
-        AppLogger.info("内核下载完成: \(downloadedPath)")
-        // The host can be relaunched during a long download; never replace its live kernel.
-        guard !processService.isHostAppRunning(bundleIdentifier: config.appBundleIdentifier, displayName: config.appDisplayName) else {
-            throw MihomoError.hostAppIsRunning(config.appDisplayName)
+        // Invalidate progress updates before entering the replace phase.
+        activeDownloadID = nil
+        downloadProgress = nil
+        AppLogger.info("内核下载完成: \(downloadedKernel.path)")
+        do {
+            try Task.checkCancellation()
+            // The host can be relaunched during a long download; never replace its live kernel.
+            guard !processService.isHostAppRunning(bundleIdentifier: config.appBundleIdentifier, displayName: config.appDisplayName) else {
+                throw MihomoError.hostAppIsRunning(config.appDisplayName)
+            }
+            downloadStatusText = L10n.string("正在替换内核...")
+            try await fileService.replaceKernel(
+                with: downloadedKernel.path,
+                kernelPath: config.kernelPath,
+                beginCommit: beginKernelCommit
+            )
+        } catch {
+            await downloadedKernel.cleanup()
+            throw error
         }
-        downloadStatusText = L10n.string("正在替换内核...")
-        try await fileService.replaceKernel(with: downloadedPath, kernelPath: config.kernelPath)
+        await downloadedKernel.cleanup()
     }
 
     /// 恢复内核
@@ -256,12 +289,17 @@ final class MihomoViewModel {
         activeTool = .restore
         AppLogger.debug("开始恢复内核操作")
         isLoading = true
+        isCancelling = false
+        isCommitting = false
 
-
-        Task {
+        activeOperationTask = Task {
             defer {
                 isLoading = false
+                isCancelling = false
+                isCommitting = false
                 activeTool = nil
+                activeOperationTask = nil
+                refreshStatus()
             }
             do {
                 let canProceed = try await ensureHostAppQuitIfRunning(
@@ -272,8 +310,7 @@ final class MihomoViewModel {
                     return
                 }
 
-                try await fileService.restoreKernel(kernelPath: snapshot.kernelPath)
-                refreshStatus()
+                try await fileService.restoreKernel(kernelPath: snapshot.kernelPath, beginCommit: beginKernelCommit)
 
                 operationResults[.restore] = OperationResult(message: L10n.string("内核恢复成功"), isError: false, kernelPath: snapshot.kernelPath)
                 Toast.success(L10n.string("内核恢复成功"))
@@ -318,6 +355,12 @@ final class MihomoViewModel {
         return true
     }
 
+    private func beginKernelCommit() throws {
+        try Task.checkCancellation()
+        guard !isCancelling else { throw CancellationError() }
+        isCommitting = true
+    }
+
     private func reportConfigurationFailure() {
         if case .failure(let error) = configuration {
             Toast.error(error.localizedDescription)
@@ -329,7 +372,7 @@ final class MihomoViewModel {
         let message: String
         if let mihomoError = error as? MihomoError {
             message = mihomoError.errorDescription ?? L10n.string("未知错误")
-        } else if error is CancellationError {
+        } else if error is CancellationError || (error as? URLError)?.code == .cancelled {
             message = L10n.string("操作已取消")
         } else {
             message = error.localizedDescription

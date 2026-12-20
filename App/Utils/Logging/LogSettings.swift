@@ -8,7 +8,7 @@ enum LogPreferences {
     nonisolated static func minimumLevel(in defaults: UserDefaults = .standard) -> LogLevel {
         guard let rawValue = defaults.object(forKey: minimumLevelKey) as? Int,
               let level = LogLevel(rawValue: rawValue) else {
-            return .debug
+            return .info
         }
         return level
     }

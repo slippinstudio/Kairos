@@ -42,9 +42,11 @@ final class SettingsViewModel {
         savedAPIKeys = apiKeys
     }
 
+    var apiKeyLoadError: String? { apiKeyManager.loadError }
+
     var canSaveConfiguration: Bool {
         if case .success = mihomo { return true }
-        return false
+        return apiKeyManager.loadError == nil && apiKeys != savedAPIKeys
     }
 
     func retryConfigurationLoad() {
@@ -52,19 +54,52 @@ final class SettingsViewModel {
         savedMihomo = mihomo
     }
 
-    func save() throws {
-        // A failed load remains an error even when only a credential was edited.
-        let draft = try mihomo.get()
-        let saved = try savedMihomo.get()
-        let config = draft.appBundlePath == saved.appBundlePath
-            ? draft
-            : try configService.resolvingHostApp(in: draft)
-        try configService.saveConfig(config)
-        apiKeys.apply(to: apiKeyManager)
+    func retryAPIKeyLoad() {
+        apiKeyManager.loadAPIKeys()
         apiKeys = APIKeySettingsDraft(from: apiKeyManager)
-        mihomo = .success(config)
-        savedMihomo = .success(config)
         savedAPIKeys = apiKeys
+    }
+
+    func save() throws {
+        let shouldSaveAPIKeys = apiKeys != savedAPIKeys
+        let shouldSaveMihomo: Bool
+        switch mihomo {
+        case .success(let draft):
+            let saved = try savedMihomo.get()
+            shouldSaveMihomo = draft != saved || !shouldSaveAPIKeys
+        case .failure(let error):
+            guard shouldSaveAPIKeys else { throw error }
+            shouldSaveMihomo = false
+        }
+
+        let configSnapshot = configService.rawSnapshot()
+        let savedMihomoBefore = savedMihomo
+        if case .success(let draft) = mihomo, shouldSaveMihomo {
+            let saved = try savedMihomo.get()
+            let config = draft.appBundlePath == saved.appBundlePath
+                ? draft
+                : try configService.resolvingHostApp(in: draft)
+            try configService.saveConfig(config)
+            mihomo = .success(config)
+            savedMihomo = .success(config)
+        }
+
+        if shouldSaveAPIKeys {
+            let previousKeys = APIKeySettingsDraft(from: apiKeyManager)
+            do {
+                try apiKeys.apply(to: apiKeyManager)
+            } catch {
+                if shouldSaveMihomo {
+                    configService.restoreSnapshot(configSnapshot)
+                    savedMihomo = savedMihomoBefore
+                }
+                // Keep in-memory credentials consistent with what remains persisted on disk.
+                previousKeys.assign(to: apiKeyManager)
+                throw error
+            }
+            apiKeys = APIKeySettingsDraft(from: apiKeyManager)
+            savedAPIKeys = apiKeys
+        }
     }
 }
 
@@ -89,7 +124,7 @@ struct APIKeySettingsDraft: Equatable {
     }
 
     @MainActor
-    func apply(to manager: APIKeyManager) {
+    func assign(to manager: APIKeyManager) {
         manager.ipinfoToken = ipinfoToken
         manager.ipapiKey = ipapiKey
         manager.dbipKey = dbipKey
@@ -97,6 +132,11 @@ struct APIKeySettingsDraft: Equatable {
         manager.abuseipdbKey = abuseipdbKey
         manager.ip2locationKey = ip2locationKey
         manager.ipregistryKey = ipregistryKey
-        manager.saveAPIKeys()
+    }
+
+    @MainActor
+    func apply(to manager: APIKeyManager) throws {
+        assign(to: manager)
+        try manager.saveAPIKeys()
     }
 }

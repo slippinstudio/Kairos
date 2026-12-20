@@ -27,11 +27,9 @@ enum NotificationID {
 /// - 遵循 HIG 通知设计规范
 ///
 /// 设计要点：
-/// - @Observable 支持 SwiftUI 响应式
 /// - @MainActor 确保线程安全
 /// - 文案优化：>3个应用时简化显示
 @MainActor
-@Observable
 final class NotificationCoordinator {
     // MARK: - Singleton
 

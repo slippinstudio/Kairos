@@ -1,4 +1,5 @@
 import AppKit
+import Foundation
 
 @MainActor
 final class ApplicationRelaunchController {
@@ -21,16 +22,23 @@ final class ApplicationRelaunchController {
         guard relaunchRequested else { return }
         relaunchRequested = false
 
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = true
-        configuration.activates = true
-        NSWorkspace.shared.openApplication(
-            at: applicationURL,
-            configuration: configuration
-        ) { _, error in
-            if let error {
-                AppLogger.error("Unable to relaunch Kairos", error: error)
-            }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        // Wait for the current process to exit before launching a clean replacement instance.
+        process.arguments = [
+            "-c",
+            "pid=\"$1\"; bundle=\"$2\"; elapsed=0; while kill -0 \"$pid\" 2>/dev/null && [ \"$elapsed\" -lt 50 ]; do /bin/sleep 0.1; elapsed=$((elapsed + 1)); done; /usr/bin/open -n \"$bundle\"",
+            "kairos-relaunch",
+            String(ProcessInfo.processInfo.processIdentifier),
+            applicationURL.path
+        ]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            AppLogger.error("Unable to schedule Kairos relaunch", error: error)
         }
     }
 }

@@ -61,9 +61,14 @@ enum GeoUtils {
     /// - Parameter countryCode: 国家代码，如 "US"
     /// - Returns: 国旗emoji，如 "🇺🇸"
     static func countryFlag(countryCode: String) -> String {
+        let normalized = countryCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let scalars = Array(normalized.unicodeScalars)
+        guard scalars.count == 2, scalars.allSatisfy({ (65...90).contains($0.value) }) else {
+            return ""
+        }
         let base: UInt32 = 127397
         var flag = ""
-        for scalar in countryCode.uppercased().unicodeScalars {
+        for scalar in scalars {
             if let unicodeScalar = UnicodeScalar(base + scalar.value) {
                 flag.unicodeScalars.append(unicodeScalar)
             }

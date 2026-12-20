@@ -8,9 +8,5 @@
 	<true/>
 	<key>com.apple.security.network.server</key>
 	<true/>
-	<key>com.apple.security.application-groups</key>
-	<array>
-		<string>studio.slippindylan.BrewKit.Kairos</string>
-	</array>
 </dict>
 </plist>

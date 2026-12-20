@@ -55,7 +55,7 @@ struct KernelToolDetail: View {
     private var isBusy: Bool { viewModel.isLoading || viewModel.isDownloading }
 
     private var canPerform: Bool {
-        guard !isBusy, !viewModel.isRefreshing, let config = viewModel.config, !config.kernelPath.isEmpty,
+        guard !isBusy, let config = viewModel.config, !config.kernelPath.isEmpty,
               let status = viewModel.kernelStatus else { return false }
         switch tool {
         case .backup: return status.kernelExists && !status.backupExists
@@ -165,7 +165,9 @@ struct KernelToolDetail: View {
             if viewModel.activeTool == tool {
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text(viewModel.isDownloading ? viewModel.downloadStatusText : L10n.string("处理中"))
+                    Text(viewModel.isCancelling
+                         ? L10n.string("正在取消...")
+                         : (viewModel.isDownloading ? viewModel.downloadStatusText : L10n.string("处理中")))
                         .font(.callout)
                 }
                 if viewModel.isDownloading, let progress = viewModel.downloadProgress {

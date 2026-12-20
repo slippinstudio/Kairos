@@ -51,13 +51,13 @@ final class SettingsExportService {
     /// 3. 序列化为 JSON 并写入文件
     ///
     /// - Returns: 导出结果
-    func exportSettings() async -> ExportResult {
-        AppLogger.info("📤 开始导出设置")
+    func exportSettings(includeAPIKeys: Bool = false) async -> ExportResult {
+        AppLogger.info("📤 开始导出设置 (包含 API Key: \(includeAPIKeys))")
 
         // 1. 收集当前配置
         let exportData: KairosExportData
         do {
-            exportData = try collectCurrentSettings()
+            exportData = try collectCurrentSettings(includeAPIKeys: includeAPIKeys)
         } catch {
             return .failure(error: error)
         }
@@ -75,7 +75,22 @@ final class SettingsExportService {
             encoder.dateEncodingStrategy = .iso8601
 
             let jsonData = try encoder.encode(exportData)
-            try jsonData.write(to: saveURL, options: .atomic)
+            if includeAPIKeys {
+                let directory = saveURL.deletingLastPathComponent()
+                let tempURL = directory.appendingPathComponent(".\(saveURL.lastPathComponent).\(UUID().uuidString).tmp")
+                guard FileManager.default.createFile(
+                    atPath: tempURL.path,
+                    contents: jsonData,
+                    attributes: [.posixPermissions: 0o600]
+                ) else {
+                    throw CocoaError(.fileWriteUnknown)
+                }
+                defer { try? FileManager.default.removeItem(at: tempURL) }
+                _ = try FileManager.default.replaceItemAt(saveURL, withItemAt: tempURL, options: .usingNewMetadataOnly)
+                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: saveURL.path)
+            } else {
+                try jsonData.write(to: saveURL, options: .atomic)
+            }
 
             AppLogger.info("✅ 设置导出成功: \(saveURL.lastPathComponent)")
             return .success(url: saveURL)
@@ -130,10 +145,10 @@ final class SettingsExportService {
     // MARK: - Private Methods - Data Collection
 
     /// 收集当前所有配置
-    private func collectCurrentSettings() throws -> KairosExportData {
+    private func collectCurrentSettings(includeAPIKeys: Bool) throws -> KairosExportData {
         let appScenes = try SceneStorage.loadScenes()
         let dnsScenes = try DNSSceneStorage.shared.loadScenes()
-        let apiKeys = APIKeyExportData(from: APIKeyManager.shared)
+        let apiKeys = includeAPIKeys ? APIKeyExportData(from: APIKeyManager.shared) : .empty
         let mihomoConfig = try MihomoConfigService().loadConfig()
 
         AppLogger.debug("收集配置: \(appScenes.count) 个应用场景, \(dnsScenes.count) 个 DNS 场景")
@@ -142,7 +157,8 @@ final class SettingsExportService {
             appControlScenes: appScenes,
             dnsControlScenes: dnsScenes,
             apiKeys: apiKeys,
-            mihomoConfig: mihomoConfig
+            mihomoConfig: mihomoConfig,
+            includesAPIKeys: includeAPIKeys
         )
     }
 

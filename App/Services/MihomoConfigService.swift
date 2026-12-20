@@ -17,8 +17,21 @@ class MihomoConfigService {
     }
 
     func resolvingHostApp(in draft: MihomoConfig) throws -> MihomoConfig {
-        var config = draft
         let path = (draft.appBundlePath.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).expandingTildeInPath
+        return try resolvingHostApp(in: draft, path: path)
+    }
+
+    func resolvingImportedHostApp(in draft: MihomoConfig) throws -> (config: MihomoConfig, warning: String?) {
+        let path = draft.appBundlePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            return (try resolvingHostApp(in: draft, path: path), nil)
+        } catch CocoaError.fileReadNoSuchFile {
+            return (try resolvingHostApp(in: draft, path: ""), L10n.string("本机未找到关联应用，已解除 Mihomo 应用关联。"))
+        }
+    }
+
+    private func resolvingHostApp(in draft: MihomoConfig, path: String) throws -> MihomoConfig {
+        var config = draft
         if path.isEmpty {
             config.appBundlePath = ""
             config.appBundleIdentifier = ""
@@ -26,8 +39,19 @@ class MihomoConfigService {
             return config
         }
 
-        guard path.hasPrefix("/"), URL(fileURLWithPath: path).pathExtension.lowercased() == "app",
-              let bundle = Bundle(path: path), let identifier = bundle.bundleIdentifier else {
+        let url = URL(fileURLWithPath: path)
+        guard path.hasPrefix("/"), !path.contains("\0"), url.pathExtension.lowercased() == "app" else {
+            throw HostAppPathError.invalidApplication
+        }
+        let resolvedURL = url.resolvingSymlinksInPath()
+        let values = try resolvedURL.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        if values.isSymbolicLink == true {
+            throw CocoaError(.fileReadNoSuchFile)
+        }
+        guard values.isDirectory == true,
+              let bundle = Bundle(url: resolvedURL),
+              bundle.infoDictionary?["CFBundlePackageType"] as? String == "APPL",
+              let identifier = bundle.bundleIdentifier, !identifier.isEmpty else {
             throw HostAppPathError.invalidApplication
         }
         config.appBundlePath = path
@@ -62,6 +86,18 @@ class MihomoConfigService {
     func saveConfig(_ config: MihomoConfig) throws {
         let data = try JSONEncoder().encode(config)
         userDefaults.set(data, forKey: configKey)
+    }
+
+    func rawSnapshot() -> Any? {
+        userDefaults.object(forKey: configKey)
+    }
+
+    func restoreSnapshot(_ snapshot: Any?) {
+        if let snapshot {
+            userDefaults.set(snapshot, forKey: configKey)
+        } else {
+            userDefaults.removeObject(forKey: configKey)
+        }
     }
 
 }

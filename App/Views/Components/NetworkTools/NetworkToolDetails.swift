@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DNSCleanupToolDetail: View {
     @Bindable var viewModel: NetworkToolsViewModel
+    @State private var showConfirmation = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -18,7 +19,7 @@ struct DNSCleanupToolDetail: View {
                     .controlSize(.small)
             } else {
                 Button("执行深度清理") {
-                    Task { await viewModel.executeDeepClean() }
+                    showConfirmation = true
                 }
                 .buttonStyle(.glassProminent)
             }
@@ -31,6 +32,14 @@ struct DNSCleanupToolDetail: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+        }
+        .alert("确认深度清理", isPresented: $showConfirmation) {
+            Button("取消", role: .cancel) {}
+            Button("继续清理", role: .destructive) {
+                Task { await viewModel.executeDeepClean() }
+            }
+        } message: {
+            Text("深度清理将短暂断开并恢复 Wi-Fi 连接，同时删除 Chrome 与 Firefox 的浏览器缓存，是否继续？")
         }
     }
 }
@@ -102,7 +111,9 @@ struct DNSToolDetail: View {
                             .foregroundStyle(.white.opacity(0.72))
                             .monospacedDigit()
                     } else {
-                        Text("准备中...").font(.caption)
+                        Text("准备中...")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.72))
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: DesignSystem.Input.height)
@@ -119,7 +130,13 @@ struct DNSToolDetail: View {
                         action: viewModel.startTest
                     )
                     .onChange(of: viewModel.dnsServer) { _, _ in
+                        viewModel.errorMessage = nil
                         if viewModel.state == .result { viewModel.resetTest() }
+                    }
+                    if let error = viewModel.errorMessage {
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(.red)
                     }
                     if viewModel.state == .result {
                         ScrollView(.horizontal) {

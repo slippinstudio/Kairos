@@ -13,6 +13,8 @@ struct SceneCard: View {
     let onEdit: () -> Void
     let onDelete: () -> Void
 
+    @State private var showDeleteConfirmation = false
+
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: DesignSystem.Spacing.medium) {
@@ -41,7 +43,9 @@ struct SceneCard: View {
                             Label("编辑", systemImage: "square.and.pencil")
                         }
 
-                        Button(role: .destructive, action: onDelete) {
+                        Button(role: .destructive) {
+                            showDeleteConfirmation = true
+                        } label: {
                             Label("删除", systemImage: "trash")
                         }
                         .foregroundStyle(.red)
@@ -91,6 +95,12 @@ struct SceneCard: View {
                 )
             }
             .padding(DesignSystem.Spacing.small)
+        }
+        .alert("删除场景", isPresented: $showDeleteConfirmation) {
+            Button("删除", role: .destructive, action: onDelete)
+            Button("取消", role: .cancel) { }
+        } message: {
+            Text(L10n.format("确定要删除场景「%@」吗？", scene.name))
         }
     }
 

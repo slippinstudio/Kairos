@@ -1,15 +1,52 @@
 import SwiftUI
 
+@MainActor
+final class PopoverExitHandler {
+    private var registration: (id: UUID, action: () -> Void)?
+
+    func register(id: UUID, action: @escaping () -> Void) {
+        registration = (id, action)
+    }
+
+    func unregister(id: UUID) {
+        if registration?.id == id {
+            registration = nil
+        }
+    }
+
+    func handleExit() -> Bool {
+        guard let registration else { return false }
+        registration.action()
+        return true
+    }
+}
+
+private struct PopoverExitHandlerKey: EnvironmentKey {
+    static let defaultValue: PopoverExitHandler? = nil
+}
+
+extension EnvironmentValues {
+    var popoverExitHandler: PopoverExitHandler? {
+        get { self[PopoverExitHandlerKey.self] }
+        set { self[PopoverExitHandlerKey.self] = newValue }
+    }
+}
+
 /// Measures fixed header and scrollable content without placing the scroller inside content margins.
 struct PopoverDetailPage<Header: View, Content: View>: View {
+    @Environment(\.popoverExitHandler) private var exitHandler
+
     let width: CGFloat
     let maximumHeight: CGFloat
+    var allowsBack: Bool = true
+    var onBack: (() -> Void)? = nil
     let onSizeChange: (CGSize) -> Void
     @ViewBuilder let header: () -> Header
     @ViewBuilder let content: () -> Content
 
     @State private var headerSize: CGSize?
     @State private var contentSize: CGSize?
+    @State private var exitRegistrationID = UUID()
 
     private var headerHeight: CGFloat { headerSize?.height ?? SheetHeader.height }
     private var availableContentHeight: CGFloat {
@@ -50,6 +87,30 @@ struct PopoverDetailPage<Header: View, Content: View>: View {
         .onChange(of: measuredPageSize, initial: true) { _, size in
             // Wait for both measurements rather than resizing through an estimated result height.
             if let size { onSizeChange(size) }
+        }
+        .onAppear {
+            syncExitHandler()
+        }
+        .onChange(of: allowsBack) { _, _ in
+            syncExitHandler()
+        }
+        .onDisappear {
+            exitHandler?.unregister(id: exitRegistrationID)
+        }
+        .onExitCommand {
+            if let onBack {
+                if allowsBack { onBack() }
+            }
+        }
+    }
+
+    private func syncExitHandler() {
+        guard let onBack else {
+            exitHandler?.unregister(id: exitRegistrationID)
+            return
+        }
+        exitHandler?.register(id: exitRegistrationID) {
+            if allowsBack { onBack() }
         }
     }
 }

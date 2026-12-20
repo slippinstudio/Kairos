@@ -18,16 +18,43 @@ enum AppControlQuitOutcome {
 
 // A timeout ends the wait, not the quit request already delivered to another process.
 struct AppControlPendingTerminations {
-    private var applications: [Int32: AppControlApplication] = [:]
+    private struct Entry {
+        let application: AppControlApplication
+        let expiresAt: Date
+    }
+
+    private var applications: [Int32: Entry] = [:]
+    private let expirationInterval: TimeInterval
+
+    init(expirationInterval: TimeInterval = 60) {
+        self.expirationInterval = expirationInterval
+    }
 
     var isEmpty: Bool { applications.isEmpty }
 
-    mutating func track(_ application: AppControlApplication, processIdentifier: Int32) {
-        applications[processIdentifier] = application
+    mutating func track(_ application: AppControlApplication, processIdentifier: Int32, now: Date = Date()) {
+        pruneExpired(now: now)
+        applications[processIdentifier] = Entry(
+            application: application,
+            expiresAt: now.addingTimeInterval(expirationInterval)
+        )
     }
 
-    mutating func confirm(processIdentifier: Int32) -> AppControlApplication? {
-        applications.removeValue(forKey: processIdentifier)
+    mutating func confirm(processIdentifier: Int32, now: Date = Date()) -> AppControlApplication? {
+        defer { pruneExpired(now: now) }
+        guard let entry = applications.removeValue(forKey: processIdentifier),
+              now <= entry.expiresAt else {
+            return nil
+        }
+        return entry.application
+    }
+
+    mutating func clear() {
+        applications.removeAll()
+    }
+
+    private mutating func pruneExpired(now: Date) {
+        applications = applications.filter { $0.value.expiresAt >= now }
     }
 }
 

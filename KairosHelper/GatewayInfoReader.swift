@@ -20,22 +20,26 @@ struct GatewayInfoReader {
 
     private func currentGateway() throws -> Gateway? {
         guard let store = SCDynamicStoreCreate(nil, "KairosHelper" as CFString, nil, nil) else {
-            throw ReadError.configurationUnavailable
+            throw ReadError.configurationUnavailable("SCDynamicStoreCreate", SCError())
         }
         guard let value = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) else {
+            let code = SCError()
+            guard code == kSCStatusNoKey else {
+                throw ReadError.configurationUnavailable("SCDynamicStoreCopyValue", code)
+            }
             return nil
         }
         guard let dictionary = value as? [String: Any] else {
-            throw ReadError.configurationUnavailable
+            throw ReadError.invalidGatewayConfiguration
         }
         guard let ip = dictionary["Router"] as? String else { return nil }
         var address = in_addr()
         guard inet_pton(AF_INET, ip, &address) == 1,
               let interface = dictionary["PrimaryInterface"] as? String else {
-            throw ReadError.configurationUnavailable
+            throw ReadError.invalidGatewayConfiguration
         }
         let index = if_nametoindex(interface)
-        guard index != 0 else { throw ReadError.configurationUnavailable }
+        guard index != 0 else { throw ReadError.invalidGatewayConfiguration }
         return Gateway(ip: ip, interfaceIndex: index)
     }
 
@@ -64,7 +68,7 @@ struct GatewayInfoReader {
 
     static func macAddress(in data: Data, ip: String, interfaceIndex: UInt32) throws -> String? {
         var target = in_addr()
-        guard inet_pton(AF_INET, ip, &target) == 1 else { throw ReadError.configurationUnavailable }
+        guard inet_pton(AF_INET, ip, &target) == 1 else { throw ReadError.invalidGatewayConfiguration }
         return try data.withUnsafeBytes { bytes in
             var offset = 0
             while offset < bytes.count {
@@ -118,14 +122,17 @@ struct GatewayInfoReader {
     }
 
     private enum ReadError: LocalizedError {
-        case configurationUnavailable
+        case configurationUnavailable(String, Int32)
+        case invalidGatewayConfiguration
         case networkChanged
         case systemCall(Int32)
         case malformedTable
 
         var errorDescription: String? {
             switch self {
-            case .configurationUnavailable: return "无法读取当前 IPv4 网关及接口"
+            case let .configurationUnavailable(stage, code):
+                return "\(stage) [\(kCFErrorDomainSystemConfiguration as String) \(code)] \(String(cString: SCErrorString(code)))"
+            case .invalidGatewayConfiguration: return "无法读取当前 IPv4 网关及接口"
             case .networkChanged: return "读取网关期间网络发生变化"
             case .systemCall(let code): return "读取 ARP 表失败：\(String(cString: strerror(code))) (\(code))"
             case .malformedTable: return "系统返回的 ARP 表格式无效"

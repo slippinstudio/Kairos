@@ -97,14 +97,14 @@ Kairos не содержит клиента Mihomo и не управляет п
 ### Homebrew
 
 ```bash
-brew tap slippindylan/tap
-brew trust --tap slippindylan/tap
+brew tap slippinstudio/tap
+brew trust --tap slippinstudio/tap
 brew install --cask kairos
 ```
 
 ### DMG
 
-Скачайте последний DMG из [GitHub Releases](https://github.com/SlippinDylan/Kairos/releases), откройте его и перетащите `Kairos.app` в `Applications`.
+Скачайте последний DMG из [GitHub Releases](https://github.com/slippinstudio/Kairos/releases), откройте его и перетащите `Kairos.app` в `Applications`.
 
 Релиз подписан сертификатом Apple Development, но не нотариально заверен Apple. macOS добавляет атрибут quarantine к приложениям, скачанным из интернета, поэтому Gatekeeper может заблокировать первый запуск. Если вы доверяете релизу, удалите атрибут после копирования приложения:
 

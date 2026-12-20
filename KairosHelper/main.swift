@@ -20,6 +20,8 @@ import SystemConfiguration
 /// - 保持运行并等待 launchd Mach service 连接
 class HelperToolMain: NSObject {
     private var listener: NSXPCListener?
+    private let connectionsLock = NSLock()
+    private let dnsHelper = DNSHelper()
     private var connections = [NSXPCConnection]()
 
     func run() {
@@ -79,159 +81,153 @@ extension HelperToolMain: NSXPCListenerDelegate {
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection newConnection: NSXPCConnection) -> Bool {
         // 配置连接
         newConnection.exportedInterface = NSXPCInterface(with: DNSHelperProtocol.self)
-        newConnection.exportedObject = DNSHelper()
+        newConnection.exportedObject = dnsHelper
 
         // 处理连接中断
         // 注意：不在连接断开后自动退出，保持运行等待新连接
-        newConnection.invalidationHandler = { [weak self] in
-            guard let self = self else { return }
-            if let index = self.connections.firstIndex(of: newConnection) {
-                self.connections.remove(at: index)
+        newConnection.invalidationHandler = { [weak self, weak newConnection] in
+            guard let self, let newConnection else { return }
+            self.connectionsLock.withLock {
+                self.connections.removeAll { $0 === newConnection }
             }
         }
 
-        // 保存连接
-        connections.append(newConnection)
+        connectionsLock.withLock { connections.append(newConnection) }
         newConnection.resume()
 
         return true
     }
 }
 
-/// DNS Helper 实现
-///
-/// ## 架构说明
-/// - 使用 SystemConfiguration 框架的原生 API 替代 `networksetup` 命令
-/// - Helper Tool 的存在意义是执行需要特权的**原生系统调用**，而非调用 Shell
-/// - 直接操作系统配置，性能提升 3-5 倍
-///
-/// ## 原生 API 使用率：100%
-/// - ✅ setDNS：使用 `SCPreferences` + `SCNetworkServiceCopyProtocol`
-/// - ✅ clearDNS：使用 `SCPreferences` + `SCNetworkProtocolSetConfiguration`
-/// - ✅ getDNS：使用 `SCDynamicStore` 读取配置
-/// - ⚠️ flushDNSCache：使用 `dscacheutil` + `killall mDNSResponder`（无原生 API）
 class DNSHelper: NSObject, DNSHelperProtocol {
     private let version = DNSHelper.versionString(for: "CFBundleShortVersionString")
     private let buildVersion = DNSHelper.versionString(for: "CFBundleVersion")
+    private let dnsWrites = DispatchQueue(label: "studio.slippindylan.KairosHelper.dnsWrites")
 
-    /// 设置 DNS 服务器（原生 API 实现）
-    ///
-    /// ## 实现说明
-    /// - 使用 `SCPreferences` 原生 API 替代 `networksetup -setdnsservers` 命令
-    /// - 直接操作系统配置数据库，无需启动外部进程
-    /// - 支持主 DNS 和备用 DNS 设置
-    ///
-    /// ## 性能对比
-    /// - 原实现（networksetup）：~150ms（进程启动 + 命令执行）
-    /// - 新实现（SCPreferences）：~30ms（直接配置操作）
-    ///
-    /// ## 错误处理
-    /// - 无法创建 SCPreferences → 返回错误
-    /// - 未找到匹配的网络服务 → 返回错误
-    /// - 配置应用失败 → 返回错误
     func setDNS(interface: String, primaryDNS: String, secondaryDNS: String?, reply: @escaping (Bool, String?) -> Void) {
         guard isValidIPAddress(primaryDNS) else {
             reply(false, "主 DNS 地址无效")
             return
         }
-        if let secondaryDNS, !secondaryDNS.isEmpty,
-           !isValidIPAddress(secondaryDNS) {
-            reply(false, "备用 DNS 地址无效")
-            return
-        }
 
-        // 创建网络配置首选项
-        guard let prefs = SCPreferencesCreate(nil, "KairosHelper" as CFString, nil) else {
-            reply(false, "无法创建网络配置")
-            return
+        var servers = [primaryDNS]
+        if let secondaryDNS, !secondaryDNS.isEmpty {
+            guard isValidIPAddress(secondaryDNS) else {
+                reply(false, "备用 DNS 地址无效")
+                return
+            }
+            servers.append(secondaryDNS)
         }
-
-        let service: SCNetworkService
-        do {
-            service = try DNSServiceResolver.service(forBSDName: interface, in: prefs)
-        } catch {
-            reply(false, error.localizedDescription)
-            return
-        }
-        guard let dnsProtocol = SCNetworkServiceCopyProtocol(service, kSCNetworkProtocolTypeDNS) else {
-            reply(false, "网络服务不支持 DNS 配置：\(interface)")
-            return
-        }
-
-        var dnsServers = [primaryDNS]
-        if let secondary = secondaryDNS, !secondary.isEmpty {
-            dnsServers.append(secondary)
-        }
-        let dnsConfig: [String: Any] = [kSCPropNetDNSServerAddresses as String: dnsServers]
-        guard SCNetworkProtocolSetConfiguration(dnsProtocol, dnsConfig as CFDictionary) else {
-            reply(false, "无法设置 DNS 协议配置")
-            return
-        }
-        guard SCPreferencesCommitChanges(prefs) && SCPreferencesApplyChanges(prefs) else {
-            reply(false, "无法应用 DNS 配置更改")
-            return
-        }
-        flushDNSCache { _ in }
-        reply(true, nil)
+        updateDNS(interface: interface, servers: servers, reply: reply)
     }
 
-    /// 清除 DNS 配置（原生 API 实现）
-    ///
-    /// ## 实现说明
-    /// - 使用 `SCPreferences` 原生 API 替代 `networksetup -setdnsservers <interface> Empty`
-    /// - 设置空的 DNS 服务器列表，恢复为 DHCP 自动获取
     func clearDNS(interface: String, reply: @escaping (Bool, String?) -> Void) {
-        guard let prefs = SCPreferencesCreate(nil, "KairosHelper" as CFString, nil) else {
-            reply(false, "无法创建网络配置")
-            return
-        }
-
-        let service: SCNetworkService
-        do {
-            service = try DNSServiceResolver.service(forBSDName: interface, in: prefs)
-        } catch {
-            reply(false, error.localizedDescription)
-            return
-        }
-        guard let dnsProtocol = SCNetworkServiceCopyProtocol(service, kSCNetworkProtocolTypeDNS) else {
-            reply(false, "网络服务不支持 DNS 配置：\(interface)")
-            return
-        }
-
-        // An empty server list restores automatic DNS configuration.
-        let emptyConfig: [String: Any] = [kSCPropNetDNSServerAddresses as String: []]
-        guard SCNetworkProtocolSetConfiguration(dnsProtocol, emptyConfig as CFDictionary) else {
-            reply(false, "无法清除 DNS 协议配置")
-            return
-        }
-        guard SCPreferencesCommitChanges(prefs) && SCPreferencesApplyChanges(prefs) else {
-            reply(false, "无法应用 DNS 配置更改")
-            return
-        }
-        flushDNSCache { _ in }
-        reply(true, nil)
+        updateDNS(interface: interface, servers: nil, reply: reply)
     }
 
-    /// 获取 DNS 配置（原生 API 实现）
-    ///
-    /// ## 实现说明
-    /// - 使用 `SCDynamicStore` 原生 API 替代 `networksetup -getdnsservers` 命令
-    /// - 读取全局 DNS 配置（State:/Network/Global/DNS）
-    /// - 返回 DNS 服务器列表
+    private func updateDNS(interface: String, servers: [String]?, reply: @escaping (Bool, String?) -> Void) {
+        dnsWrites.async {
+            do {
+                let prefs = try self.preferences()
+                guard SCPreferencesLock(prefs, true) else {
+                    throw systemConfigurationError("SCPreferencesLock")
+                }
+                defer { SCPreferencesUnlock(prefs) }
+                SCPreferencesSynchronize(prefs)
+                let service = try DNSServiceResolver.service(forBSDName: interface, in: prefs)
+                let dns = try self.dnsProtocol(for: service)
+                var config = try self.configuration(for: dns)
+                config[kSCPropNetDNSServerAddresses as String] = servers
+                guard SCNetworkProtocolSetConfiguration(dns, config as CFDictionary) else {
+                    throw systemConfigurationError("SCNetworkProtocolSetConfiguration")
+                }
+                guard SCPreferencesCommitChanges(prefs) else {
+                    throw systemConfigurationError("SCPreferencesCommitChanges")
+                }
+                guard SCPreferencesApplyChanges(prefs) else {
+                    throw systemConfigurationError("SCPreferencesApplyChanges")
+                }
+            } catch {
+                reply(false, error.localizedDescription)
+                return
+            }
+
+            do {
+                try self.flushCaches()
+                reply(true, nil)
+            } catch {
+                reply(false, "DNS_CACHE_FLUSH_AFTER_APPLY:\(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func preferences() throws -> SCPreferences {
+        guard let prefs = SCPreferencesCreate(nil, "KairosHelper" as CFString, nil) else {
+            throw systemConfigurationError("SCPreferencesCreate")
+        }
+        return prefs
+    }
+
+    private func dnsProtocol(for service: SCNetworkService) throws -> SCNetworkProtocol {
+        guard let dns = SCNetworkServiceCopyProtocol(service, kSCNetworkProtocolTypeDNS) else {
+            throw systemConfigurationError("SCNetworkServiceCopyProtocol")
+        }
+        return dns
+    }
+
+    private func configuration(for dns: SCNetworkProtocol) throws -> [String: Any] {
+        guard let existing = SCNetworkProtocolGetConfiguration(dns) else {
+            let code = SCError()
+            guard code == kSCStatusNoKey || code == kSCStatusOK else {
+                throw systemConfigurationError("SCNetworkProtocolGetConfiguration", code: code)
+            }
+            return [:]
+        }
+        guard let config = existing as? [String: Any] else {
+            throw systemConfigurationError("SCNetworkProtocolGetConfiguration", code: Int32(kSCStatusInvalidArgument))
+        }
+        return config
+    }
+
     func getDNS(interface: String, reply: @escaping ([String]) -> Void) {
-        guard let store = SCDynamicStoreCreate(nil, "KairosHelper" as CFString, nil, nil) else {
+        do {
+            let service = try DNSServiceResolver.service(forBSDName: interface, in: preferences())
+            let config = try configuration(for: dnsProtocol(for: service))
+            let servers = try serverAddresses(in: config)
+            if !servers.isEmpty {
+                reply(servers)
+                return
+            }
+            // Automatic addresses (including DHCP) are published under the service's state key.
+            guard let id = SCNetworkServiceGetServiceID(service) else {
+                throw systemConfigurationError("SCNetworkServiceGetServiceID")
+            }
+            guard let store = SCDynamicStoreCreate(nil, "KairosHelper" as CFString, nil, nil) else {
+                throw systemConfigurationError("SCDynamicStoreCreate")
+            }
+            let key = SCDynamicStoreKeyCreateNetworkServiceEntity(nil, kSCDynamicStoreDomainState, id, kSCEntNetDNS)
+            guard let value = SCDynamicStoreCopyValue(store, key) else {
+                let code = SCError()
+                guard code == kSCStatusNoKey else { throw systemConfigurationError("SCDynamicStoreCopyValue", code: code) }
+                reply([])
+                return
+            }
+            guard let state = value as? [String: Any] else {
+                throw systemConfigurationError("getDNS(\(interface))", code: Int32(kSCStatusInvalidArgument))
+            }
+            reply(try serverAddresses(in: state))
+        } catch {
+            NSLog("getDNS(%@): %@", interface, error.localizedDescription)
             reply([])
-            return
         }
+    }
 
-        // 读取全局 DNS 配置
-        guard let dict = SCDynamicStoreCopyValue(store, "State:/Network/Global/DNS" as CFString) as? [String: Any],
-              let servers = dict["ServerAddresses"] as? [String] else {
-            reply([])
-            return
+    private func serverAddresses(in config: [String: Any]) throws -> [String] {
+        guard let value = config[kSCPropNetDNSServerAddresses as String] else { return [] }
+        guard let addresses = value as? [String] else {
+            throw systemConfigurationError("ServerAddresses", code: Int32(kSCStatusInvalidArgument))
         }
-
-        reply(servers)
+        return addresses
     }
 
     func getCurrentGateway(reply: @escaping (String?, String?, String?) -> Void) {
@@ -243,20 +239,17 @@ class DNSHelper: NSObject, DNSHelperProtocol {
         }
     }
 
-    /// 刷新 DNS 缓存
-    ///
-    /// ## 使用 Shell 原因（合理例外）
-    /// macOS **未提供公开的 DNS 缓存刷新 API**。
-    /// `mDNSResponder` 是系统级守护进程，负责 DNS 缓存管理，
-    /// 只能通过发送 HUP 信号（`killall -HUP mDNSResponder`）触发缓存刷新。
-    ///
-    /// 因此，必须使用 `dscacheutil` 和 `killall` 命令。这是少数**必须使用 Shell** 的场景之一。
+    private func flushCaches() throws {
+        try runCommand(at: "/usr/bin/dscacheutil", arguments: ["-flushcache"])
+        try runCommand(at: "/usr/bin/killall", arguments: ["-HUP", "mDNSResponder"])
+    }
+
     func flushDNSCache(reply: @escaping (Bool) -> Void) {
         do {
-            try runCommand(at: "/usr/bin/dscacheutil", arguments: ["-flushcache"])
-            try runCommand(at: "/usr/bin/killall", arguments: ["-HUP", "mDNSResponder"])
+            try flushCaches()
             reply(true)
         } catch {
+            NSLog("flushDNSCache: %@", error.localizedDescription)
             reply(false)
         }
     }
@@ -280,7 +273,7 @@ class DNSHelper: NSObject, DNSHelperProtocol {
         }
 
         guard SCNetworkInterfaceForceConfigurationRefresh(networkInterface) else {
-            let message = String(cString: SCErrorString(SCError()))
+            let message = systemConfigurationError("SCNetworkInterfaceForceConfigurationRefresh").localizedDescription
             reply(false, "无法刷新网络接口：\(message)")
             return
         }
@@ -327,37 +320,101 @@ class DNSHelper: NSObject, DNSHelperProtocol {
     }
 
     private func runCommand(at path: String, arguments: [String]) throws {
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: path)
-        task.arguments = arguments
+        let pipe = Pipe()
+        defer { withExtendedLifetime(pipe) {} }
+        let readFD = pipe.fileHandleForReading.fileDescriptor
+        let writeFD = pipe.fileHandleForWriting.fileDescriptor
+        guard fcntl(readFD, F_SETFL, O_NONBLOCK) != -1 else {
+            throw commandError(path, "fcntl", code: errno)
+        }
+        var actions: posix_spawn_file_actions_t?
+        var code = posix_spawn_file_actions_init(&actions)
+        guard code == 0 else { throw commandError(path, "posix_spawn_file_actions_init", code: code) }
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        code = posix_spawn_file_actions_adddup2(&actions, writeFD, STDERR_FILENO)
+        guard code == 0 else { throw commandError(path, "posix_spawn_file_actions_adddup2", code: code) }
+        let argv = ([path] + arguments).map { strdup($0) } + [nil]
+        defer { argv.forEach { free($0) } }
+        guard argv.dropLast().allSatisfy({ $0 != nil }) else { throw commandError(path, "strdup", code: ENOMEM) }
+        var pid: pid_t = 0
+        code = argv.withUnsafeBufferPointer {
+            posix_spawn(&pid, path, &actions, nil, $0.baseAddress, environ)
+        }
+        guard code == 0 else { throw commandError(path, "posix_spawn", code: code) }
 
-        let errorPipe = Pipe()
-        task.standardError = errorPipe
+        // Only this thread reaps the child. Its PID cannot be reused before the final signal.
+        var status: Int32 = 0
+        var reaped = false
+        defer {
+            if !reaped {
+                kill(pid, SIGKILL)
+                let child = pid
+                DispatchQueue.global().async {
+                    while waitpid(child, nil, 0) == -1 && errno == EINTR {}
+                }
+            }
+        }
 
-        try task.run()
-        let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
-        task.waitUntilExit()
-
-        guard task.terminationStatus == 0 else {
-            let message = String(data: errorData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw HelperCommandError.failed(
-                path: path,
-                status: task.terminationStatus,
-                message: message ?? "Unknown error"
-            )
+        let clock = ContinuousClock()
+        var deadline = clock.now + .seconds(15)
+        var timedOut = false
+        var stderrBytes = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        func drainChunk() throws -> Bool {
+            let count = read(readFD, &buffer, buffer.count)
+            if count > 0 {
+                stderrBytes.append(contentsOf: buffer.prefix(min(count, 4096 - stderrBytes.count)))
+                return true
+            }
+            if count < 0, errno != EAGAIN, errno != EINTR { throw commandError(path, "read", code: errno) }
+            return false
+        }
+        while true {
+            let result = waitpid(pid, &status, WNOHANG)
+            if result == pid {
+                reaped = true
+                while stderrBytes.count < 4096, try drainChunk() {}
+                break
+            }
+            if result == -1, errno != EINTR {
+                if errno == ECHILD { reaped = true }
+                throw commandError(path, "waitpid", code: errno)
+            }
+            if clock.now >= deadline {
+                if timedOut {
+                    // Reap off the request path after escalation.
+                    throw commandError(path, "timeout", code: ETIMEDOUT)
+                }
+                kill(pid, SIGTERM)
+                timedOut = true
+                deadline = clock.now + .seconds(1)
+            }
+            if try !drainChunk() { usleep(10_000) }
+        }
+        if timedOut { throw commandError(path, "timeout", code: ETIMEDOUT) }
+        guard status == 0 else {
+            let signal = status & 0x7f
+            let exitCode = signal == 0 ? status >> 8 : signal
+            let domain = signal == 0 ? "ProcessExit" : "ProcessSignal"
+            let detail = String(decoding: stderrBytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            throw diagnosticError(stage: path, domain: domain, code: exitCode, detail: detail)
         }
     }
 }
 
-private enum HelperCommandError: LocalizedError {
-    case failed(path: String, status: Int32, message: String)
+private func commandError(_ path: String, _ stage: String, code: Int32) -> NSError {
+    diagnosticError(stage: "\(path) \(stage)", domain: NSPOSIXErrorDomain, code: code, detail: String(cString: strerror(code)))
+}
 
-    var errorDescription: String? {
-        switch self {
-        case .failed(let path, let status, let message):
-            return "Command failed: \(path) (\(status)): \(message)"
-        }
-    }
+private func systemConfigurationError(_ stage: String, code: Int32 = SCError()) -> NSError {
+    diagnosticError(stage: stage, domain: kCFErrorDomainSystemConfiguration as String,
+                    code: code, detail: String(cString: SCErrorString(code)))
+}
+
+private func diagnosticError(stage: String, domain: String, code: Int32, detail: String) -> NSError {
+    NSError(domain: domain, code: Int(code), userInfo: [
+        NSLocalizedDescriptionKey: "\(stage) [\(domain) \(code)] \(detail)"
+    ])
 }
 
 // 程序入口

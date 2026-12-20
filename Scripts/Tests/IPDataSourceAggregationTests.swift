@@ -6,6 +6,7 @@ enum AppLogger {
     nonisolated static func debug(_ message: String) {}
     nonisolated static func info(_ message: String) {}
     nonisolated static func warning(_ message: String) {}
+    nonisolated static func error(_ message: String) {}
 }
 
 enum L10n {
