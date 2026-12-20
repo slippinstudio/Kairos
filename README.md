@@ -97,14 +97,14 @@ Provider responses are used to show location, ASN/organization, network type, an
 ### Homebrew
 
 ```bash
-brew tap slippindylan/tap
-brew trust --tap slippindylan/tap
+brew tap slippinstudio/tap
+brew trust --tap slippinstudio/tap
 brew install --cask kairos
 ```
 
 ### DMG
 
-Download the latest DMG from [GitHub Releases](https://github.com/SlippinDylan/Kairos/releases), open it, and drag `Kairos.app` to `Applications`.
+Download the latest DMG from [GitHub Releases](https://github.com/slippinstudio/Kairos/releases), open it, and drag `Kairos.app` to `Applications`.
 
 The release is signed with an Apple Development certificate but is not notarized by Apple. Apps downloaded from the internet receive macOS's quarantine attribute; Gatekeeper may therefore block the first launch. If you trust the release, remove that attribute after copying the app:
 

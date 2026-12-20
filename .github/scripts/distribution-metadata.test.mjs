@@ -13,7 +13,7 @@ test('renders a pinned beta cask for the immutable GitHub Release DMG', () => {
 
   assert.match(cask, /^cask "kairos@beta" do/m);
   assert.match(cask, /version "0\.1\.0-beta\.1"/);
-  assert.match(cask, /url "https:\/\/github\.com\/SlippinDylan\/Kairos\/releases\/download\/v#\{version\}\/Kairos-#\{version\}\.dmg"/);
+  assert.match(cask, /url "https:\/\/github\.com\/slippinstudio\/Kairos\/releases\/download\/v#\{version\}\/Kairos-#\{version\}\.dmg"/);
   assert.match(cask, /auto_updates true/);
   assert.match(cask, /depends_on arch: :arm64/);
   assert.match(cask, /depends_on macos: :tahoe/);

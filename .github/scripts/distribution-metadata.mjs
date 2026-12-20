@@ -25,10 +25,10 @@ export function renderCask(versionValue, sha256) {
   version "${version.value}"
   sha256 "${sha256}"
 
-  url "https://github.com/SlippinDylan/Kairos/releases/download/v#{version}/Kairos-#{version}.dmg"
+  url "https://github.com/slippinstudio/Kairos/releases/download/v#{version}/Kairos-#{version}.dmg"
   name "Kairos"
   desc "Menu-bar utility for network automation and DNS tools"
-  homepage "https://github.com/SlippinDylan/Kairos"
+  homepage "https://github.com/slippinstudio/Kairos"
 
   auto_updates true
   depends_on arch: :arm64
