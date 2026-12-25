@@ -38,21 +38,32 @@ struct ToastOverlay: View {
     // MARK: - State
 
     /// Toast 管理器
+    @MainActor private static var lastAnnouncedToastID: UUID?
+
     @State private var toastManager = ToastManager.shared
+    @State private var isWindowActive = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // MARK: - Body
 
     var body: some View {
         ZStack {
-            if let toast = toastManager.currentToast {
+            if isWindowActive, let toast = toastManager.currentToast {
                 toastCard(for: toast)
                     .transition(reduceMotion ? .opacity : .toastTransition)
                     .id(toast.id) // 确保每个 Toast 都是独立的视图
                     .onAppear {
+                        // Announce each toast at most once even if focus moves across windows.
+                        guard Self.lastAnnouncedToastID != toast.id else { return }
+                        Self.lastAnnouncedToastID = toast.id
                         AccessibilityNotification.Announcement(toast.message).post()
                     }
             }
+        }
+        .background {
+            ToastWindowObserver(isWindowActive: $isWindowActive)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
         }
         .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.2), value: toastManager.currentToast?.id)
     }
@@ -92,6 +103,94 @@ struct ToastOverlay: View {
         .accessibilityHint(L10n.string("点击关闭提示"))
     }
 
+}
+
+// MARK: - Window Observer
+
+private struct ToastWindowObserver: NSViewRepresentable {
+    @Binding var isWindowActive: Bool
+
+    func makeNSView(context: Context) -> ObserverView {
+        let view = ObserverView()
+        view.onActiveChange = { active in
+            Task { @MainActor in
+                if isWindowActive != active {
+                    isWindowActive = active
+                }
+            }
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: ObserverView, context: Context) {
+        nsView.onActiveChange = { active in
+            Task { @MainActor in
+                if isWindowActive != active {
+                    isWindowActive = active
+                }
+            }
+        }
+        nsView.evaluateActiveState()
+    }
+
+    final class ObserverView: NSView {
+        var onActiveChange: ((Bool) -> Void)?
+        private var observers: [NSObjectProtocol] = []
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            removeObservers()
+            if window != nil {
+                let names: [Notification.Name] = [
+                    NSWindow.didBecomeKeyNotification,
+                    NSWindow.didResignKeyNotification,
+                    NSWindow.willCloseNotification,
+                    NSApplication.didBecomeActiveNotification,
+                    NSApplication.didResignActiveNotification
+                ]
+                for name in names {
+                    let token = NotificationCenter.default.addObserver(
+                        forName: name,
+                        object: nil,
+                        queue: .main
+                    ) { [weak self] _ in
+                        MainActor.assumeIsolated {
+                            self?.evaluateActiveState()
+                        }
+                    }
+                    observers.append(token)
+                }
+            }
+            evaluateActiveState()
+        }
+
+        deinit {
+            removeObservers()
+        }
+
+        private func removeObservers() {
+            for observer in observers {
+                NotificationCenter.default.removeObserver(observer)
+            }
+            observers.removeAll()
+        }
+
+        @MainActor
+        func evaluateActiveState() {
+            guard let window, window.isVisible else {
+                onActiveChange?(false)
+                return
+            }
+            if window.isKeyWindow {
+                onActiveChange?(true)
+                return
+            }
+            let fallbackWindow = NSApp.keyWindow == nil
+                ? NSApp.orderedWindows.first(where: { $0.isVisible && $0.canBecomeKey })
+                : nil
+            onActiveChange?(fallbackWindow === window)
+        }
+    }
 }
 
 // MARK: - Custom Transition

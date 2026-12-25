@@ -4,27 +4,23 @@
 //
 //  Created by SlippinDylan on 2025/12/25.
 //
-//  ## 2026/01/07 重构
-//  - 统一 API Key 管理
-//  - 有免费 API 的数据源：未配置时用免费 API，配置后用付费 API
-//  - 纯付费数据源：未配置时跳过
-//  - 移除状态指示器图标
-//
 
 import SwiftUI
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @Environment(NetworkMonitor.self) private var networkMonitor
+    @Environment(SceneStore.self) private var sceneStore
     @Environment(MihomoViewModel.self) private var mihomoViewModel
     @Environment(SettingsViewModel.self) private var settingsViewModel
+    var windowModel: SettingsWindowModel
+
     @State private var dnsManager = DNSManager.shared
     @State private var permissionManager = PermissionManager.shared
     @State private var loginItemManager = LoginItemManager.shared
     @State private var languageController = ApplicationLanguageController.shared
     @State private var logSettings = LogSettings.shared
 
-    // 导出/导入状态
     @State private var isExporting = false
     @State private var isImporting = false
     @State private var includeAPIKeysInExport = false
@@ -33,72 +29,70 @@ struct SettingsView: View {
     @State private var importedData: KairosExportData?
     @State private var showLanguageRestartAlert = false
 
+    private var showsSaveBar: Bool {
+        settingsViewModel.hasChanges
+    }
+
     var body: some View {
-        KairosScrollView {
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.large) {
-                settingsGroup("通用") {
-                    generalSettingsSection
-                }
+        VStack(spacing: 0) {
+            Divider()
 
-                Divider()
-
-                settingsGroup("settings.pane.services") {
-                    mihomoSettingsSection
-                }
-
-                Divider()
-
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.medium) {
-                    HStack(alignment: .firstTextBaseline, spacing: DesignSystem.Spacing.small) {
-                        Text("IP 质量数据源")
-                            .font(.title3.weight(.semibold))
-                            .fixedSize()
-                            .accessibilityAddTraits(.isHeader)
-                        Text("配置第三方数据源凭据；未配置时使用免费版或跳过付费源")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+            Group {
+                switch windowModel.selectedCategory {
+                case .about:
+                    AboutView()
+                case .general:
+                    scrollContainer {
+                        generalSettingsSection
                     }
-                    apiKeySettingsSection
-                }
-
-                Divider()
-
-                settingsGroup("settings.pane.data") {
-                    exportImportSection
-                }
-
-                Divider()
-
-                settingsGroup("权限") {
-                    permissionsSection
-                }
-
-                Divider()
-
-                settingsGroup("日志") {
-                    loggingSection
+                case .services:
+                    scrollContainer {
+                        mihomoSettingsSection
+                    }
+                case .dataSources:
+                    scrollContainer {
+                        apiKeySettingsSection
+                    }
+                case .system:
+                    scrollContainer {
+                        permissionsSection
+                        loggingSection
+                        exportImportSection
+                    }
                 }
             }
-            .frame(maxWidth: 800)
-            .frame(maxWidth: .infinity)
-            .padding(DesignSystem.Spacing.standard)
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            PopoverNavigationBar {
-                if settingsViewModel.hasChanges {
-                    Button("保存配置", systemImage: "checkmark", action: saveSettings)
-                        .labelStyle(.iconOnly)
-                        .buttonBorderShape(.circle)
-                        .help("保存配置")
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+            if showsSaveBar {
+                Divider()
+                HStack(spacing: 10) {
+                    Text("存在未保存的修改")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("放弃修改") {
+                        settingsViewModel.reload()
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.regular)
+                    .disabled(isImporting || isExporting)
+                    Button("保存配置", action: saveSettings)
+                        .buttonStyle(.glassProminent)
+                        .controlSize(.regular)
                         .disabled(!settingsViewModel.canSaveConfiguration || mihomoViewModel.isLoading || mihomoViewModel.isDownloading || isImporting || isExporting)
                 }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
             }
+        }
+        .buttonBorderShape(.capsule)
+        .overlay(alignment: .top) {
+            ToastOverlay().padding(.top, 10)
         }
         .onAppear {
             permissionManager.refresh()
             loginItemManager.refreshStatus()
         }
-        // 确认导入弹窗（需要用户操作）
         .alert("确认导入", isPresented: $showImportConfirmAlert) {
             Button("取消", role: .cancel) {
                 importedData = nil
@@ -139,35 +133,64 @@ struct SettingsView: View {
         }
     }
 
-    private func settingsGroup<Content: View>(
-        _ title: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.medium) {
-            Text(L10n.string(title))
-                .font(.title3.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-            content()
+    private func scrollContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        KairosScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                content()
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 18)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    // MARK: - Login Launch Settings Section
+    private func settingsSection<Content: View>(
+        _ title: LocalizedStringKey,
+        subtitle: LocalizedStringKey? = nil,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .accessibilityAddTraits(.isHeader)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 10)
+
+            VStack(alignment: .leading, spacing: 0) {
+                content()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                Color(nsColor: .quaternarySystemFill),
+                in: RoundedRectangle(cornerRadius: 12)
+            )
+        }
+    }
+
+    // MARK: - General
 
     private var generalSettingsSection: some View {
-        GroupBox {
-            VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
-                    HStack(spacing: DesignSystem.Spacing.standard) {
-                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.extraSmall) {
+        Group {
+            settingsSection("启动") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text("登录时自动启动")
                                 .font(.body)
                             Text("登录系统后自动运行 Kairos")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-
                         Spacer()
-
                         Toggle("", isOn: Binding(
                             get: { loginItemManager.isEnabled },
                             set: { newValue in
@@ -190,7 +213,7 @@ struct SettingsView: View {
                     }
 
                     if loginItemManager.requiresApproval {
-                        HStack(spacing: DesignSystem.Spacing.small) {
+                        HStack(spacing: 8) {
                             Text("需要在「系统设置 → 通用 → 登录项」中批准后生效")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
@@ -199,16 +222,16 @@ struct SettingsView: View {
                                 loginItemManager.openSystemSettings()
                             }
                             .buttonStyle(.glass)
-                            .controlSize(.small)
+                            .controlSize(.regular)
                         }
                     }
                 }
-                .padding(DesignSystem.Spacing.small)
+                .padding(.vertical, 8)
+            }
 
-                Divider()
-
-                HStack(alignment: .center, spacing: DesignSystem.Spacing.standard) {
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.extraSmall) {
+            settingsSection("语言") {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text("language.setting.title")
                             .font(.body)
                         Text("language.setting.description")
@@ -234,13 +257,12 @@ struct SettingsView: View {
                     .controlSize(.regular)
                     .fixedSize()
                 }
-                .padding(DesignSystem.Spacing.small)
+                .padding(.vertical, 8)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    // MARK: - Mihomo Settings
+    // MARK: - Services (Mihomo)
 
     @ViewBuilder
     private var mihomoSettingsSection: some View {
@@ -248,40 +270,40 @@ struct SettingsView: View {
         case .success(let draft):
             mihomoSettingsFields(config: Binding(get: { draft }, set: { settingsViewModel.mihomo = .success($0) }))
         case .failure(let error):
-            GroupBox {
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
+            settingsSection("Mihomo 内核") {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(error.localizedDescription).foregroundStyle(.red).textSelection(.enabled)
                     Button("重试") {
                         settingsViewModel.retryConfigurationLoad()
                         mihomoViewModel.loadConfig()
                         mihomoViewModel.refreshStatus()
                     }
+                    .buttonStyle(.glass)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(DesignSystem.Spacing.small)
+                .padding(.vertical, 8)
             }
         }
     }
 
     private func mihomoSettingsFields(config: Binding<MihomoConfig>) -> some View {
-        return GroupBox {
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.standard) {
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
+        settingsSection("Mihomo 内核") {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text("Mihomo 应用路径")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     ClearableSettingsField(placeholder: "输入 Mihomo 应用路径", text: config.appBundlePath)
                 }
 
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text("内核文件路径")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     ClearableSettingsField(placeholder: "输入内核文件路径", text: config.kernelPath)
                 }
 
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
-                    HStack(spacing: DesignSystem.Spacing.small) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
                         Text("GitHub Releases URL")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -300,14 +322,14 @@ struct SettingsView: View {
                     ClearableSettingsField(placeholder: "输入 GitHub Releases URL", text: config.githubReleasesURL)
                 }
 
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text("内核文件名模板")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     ClearableSettingsField(placeholder: "例如：mihomo-darwin-arm64-alpha-smart", text: config.kernelFilenameTemplate)
                 }
             }
-            .padding(DesignSystem.Spacing.small)
+            .padding(.vertical, 8)
             .disabled(mihomoViewModel.isLoading || mihomoViewModel.isDownloading)
         }
     }
@@ -323,91 +345,217 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Export/Import Section
+    // MARK: - Data Sources (API Keys)
 
-    private var exportImportSection: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.medium) {
-                HStack(spacing: DesignSystem.Spacing.standard) {
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.extraSmall) {
-                        Text("导入配置")
-                            .font(.body)
-                        Text("从备份文件覆盖当前应用设置")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    Button {
-                        performImport()
-                    } label: {
-                        if isImporting {
-                            ProgressView()
-                                .controlSize(.small)
-                                .frame(width: 60)
-                        } else {
-                            Text("导入配置")
-                        }
+    @ViewBuilder
+    private var apiKeySettingsSection: some View {
+        @Bindable var settings = settingsViewModel
+        if let keyLoadError = settingsViewModel.apiKeyLoadError {
+            settingsSection("IP 质量数据源") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(keyLoadError).foregroundStyle(.red).textSelection(.enabled)
+                    Button("重试") {
+                        settingsViewModel.retryAPIKeyLoad()
                     }
                     .buttonStyle(.glass)
-                    .controlSize(.regular)
-                    .disabled(isImporting || isExporting)
                 }
-
-                Divider()
-
-                HStack(spacing: DesignSystem.Spacing.standard) {
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.extraSmall) {
-                        Text("导出配置")
-                            .font(.body)
-                        Text("将场景、DNS、Mihomo 设置及可选 API Key 保存为文件")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    Button {
-                        if settingsViewModel.hasChanges {
-                            showExportUnsavedChangesAlert = true
-                        } else {
-                            performExport()
-                        }
-                    } label: {
-                        if isExporting {
-                            ProgressView()
-                                .controlSize(.small)
-                                .frame(width: 60)
-                        } else {
-                            Text("导出配置")
-                        }
-                    }
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.regular)
-                    .disabled(isImporting || isExporting)
-                }
-
-                Divider()
-
-                HStack(spacing: DesignSystem.Spacing.standard) {
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.extraSmall) {
-                        Text("导出时包含 API Key")
-                            .font(.body)
-                        Text("关闭时导出的备份不含第三方数据源凭据")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    Toggle("", isOn: $includeAPIKeysInExport)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
-                }
+                .padding(.vertical, 8)
             }
-            .padding(DesignSystem.Spacing.small)
+        } else {
+            settingsSection(
+                "支持免费访问",
+                subtitle: "配置第三方数据源凭据；未配置时使用免费版或跳过付费源"
+            ) {
+                VStack(alignment: .leading, spacing: 14) {
+                    APIKeyInputRow(label: "IPinfo", placeholder: "Token", value: $settings.apiKeys.ipinfoToken, helpURL: "https://ipinfo.io/signup")
+                    APIKeyInputRow(label: "ipapi.is", placeholder: "API Key", value: $settings.apiKeys.ipapiKey, helpURL: "https://ipapi.is/")
+                    APIKeyInputRow(label: "DB-IP", placeholder: "API Key", value: $settings.apiKeys.dbipKey, helpURL: "https://db-ip.com/api/")
+                    APIKeyInputRow(label: "IPWHOIS", placeholder: "API Key", value: $settings.apiKeys.ipwhoisKey, helpURL: "https://ipwhois.io/documentation")
+                }
+                .padding(.vertical, 8)
+            }
+
+            settingsSection("付费数据源") {
+                VStack(alignment: .leading, spacing: 14) {
+                    APIKeyInputRow(label: "AbuseIPDB", placeholder: "API Key", value: $settings.apiKeys.abuseipdbKey, helpURL: "https://www.abuseipdb.com/api")
+                    APIKeyInputRow(label: "IP2Location", placeholder: "API Key", value: $settings.apiKeys.ip2locationKey, helpURL: "https://www.ip2location.io/")
+                    APIKeyInputRow(label: "ipregistry", placeholder: "API Key", value: $settings.apiKeys.ipregistryKey, helpURL: "https://ipregistry.co/")
+                }
+                .padding(.vertical, 8)
+            }
+        }
+    }
+
+    // MARK: - System (Permissions, Logging, Data)
+
+    private var permissionsSection: some View {
+        settingsSection("权限") {
+            ForEach(Array(permissionManager.permissions.enumerated()), id: \.element.type.displayName) { index, permission in
+                if index > 0 {
+                    Divider()
+                }
+                HStack(alignment: .center, spacing: 12) {
+                    Image(systemName: permission.isGranted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                        .foregroundStyle(Color(permission.statusColor))
+                        .font(.system(size: 14))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(permission.type.displayName)
+                                .font(.system(size: 13, weight: .medium))
+                            Text(permission.statusText)
+                                .font(.caption)
+                                .foregroundStyle(Color(permission.statusColor))
+                                .fixedSize()
+                        }
+                        Text(permission.detailText)
+                            .font(.caption)
+                            .foregroundStyle(permission.isGranted ? Color.secondary : Color.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    switch permission.type {
+                    case .accessibility:
+                        if !permission.isGranted {
+                            Button("打开设置") {
+                                permissionManager.openAccessibilitySettings()
+                            }
+                            .buttonStyle(.glassProminent)
+                            .controlSize(.regular)
+                            .fixedSize()
+                        }
+                    case .helperTool:
+                        HelperActionButton(dnsManager: dnsManager)
+                            .fixedSize()
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+        }
+    }
+
+    private var loggingSection: some View {
+        settingsSection("日志") {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("日志等级")
+                    Text("仅记录所选等级及以上的日志，修改后立即生效。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Picker("日志等级", selection: $logSettings.minimumLevel) {
+                    ForEach(LogLevel.allCases, id: \.self) { level in
+                        Text(level.displayName.trimmingCharacters(in: .whitespaces)).tag(level)
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.regular)
+                .fixedSize()
+            }
+            .padding(.vertical, 8)
+
+            Divider()
+
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("当前日志文件（打开文件夹后将选中此文件，可使用文本编辑器查看）")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(LogStore.shared.logFileURL.lastPathComponent)
+                        .font(.callout.monospaced())
+                        .textSelection(.enabled)
+                }
+                Spacer()
+                Button("打开日志文件", systemImage: "folder") {
+                    let url = LogStore.shared.logFileURL
+                    if FileManager.default.fileExists(atPath: url.path) {
+                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                    } else if !NSWorkspace.shared.open(url.deletingLastPathComponent()) {
+                        Toast.error(L10n.string("无法打开日志文件夹"))
+                    }
+                }
+                .buttonStyle(.glass)
+                .fixedSize()
+            }
+            .padding(.vertical, 8)
+        }
+    }
+
+    private var exportImportSection: some View {
+        settingsSection("settings.pane.data") {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("导入配置")
+                        .font(.body)
+                    Text("从备份文件覆盖当前应用设置")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    performImport()
+                } label: {
+                    if isImporting {
+                        ProgressView().controlSize(.small).frame(width: 60)
+                    } else {
+                        Text("导入配置")
+                    }
+                }
+                .buttonStyle(.glass)
+                .controlSize(.regular)
+                .disabled(isImporting || isExporting)
+            }
+            .padding(.vertical, 8)
+
+            Divider()
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("导出配置")
+                        .font(.body)
+                    Text("将场景、DNS、Mihomo 设置及可选 API Key 保存为文件")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    if settingsViewModel.hasChanges {
+                        showExportUnsavedChangesAlert = true
+                    } else {
+                        performExport()
+                    }
+                } label: {
+                    if isExporting {
+                        ProgressView().controlSize(.small).frame(width: 60)
+                    } else {
+                        Text("导出配置")
+                    }
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.regular)
+                .disabled(isImporting || isExporting)
+            }
+            .padding(.vertical, 8)
+
+            Divider()
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("导出时包含 API Key")
+                        .font(.body)
+                    Text("关闭时导出的备份不含第三方数据源凭据")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Toggle("", isOn: $includeAPIKeysInExport)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+            }
+            .padding(.vertical, 8)
         }
     }
 
@@ -415,20 +563,15 @@ struct SettingsView: View {
 
     private func performExport() {
         isExporting = true
-
         Task {
             let result = await SettingsExportService.shared.exportSettings(includeAPIKeys: includeAPIKeysInExport)
-
             await MainActor.run {
                 isExporting = false
-
                 switch result {
                 case .success(let url):
                     Toast.success(L10n.format("配置已导出到: %@", url.lastPathComponent))
-
                 case .cancelled:
                     break
-
                 case .failure(let error):
                     Toast.error(error.localizedDescription)
                 }
@@ -438,22 +581,16 @@ struct SettingsView: View {
 
     private func performImport() {
         isImporting = true
-
         Task {
             let result = await SettingsExportService.shared.importSettings()
-
             await MainActor.run {
                 isImporting = false
-
                 switch result {
                 case .success(let data):
-                    // 先保存数据，显示确认弹窗
                     importedData = data
                     showImportConfirmAlert = true
-
                 case .cancelled:
                     break
-
                 case .failure(let error):
                     importedData = nil
                     Toast.error(error.localizedDescription)
@@ -465,8 +602,10 @@ struct SettingsView: View {
     private func applyImportedData(_ data: KairosExportData) {
         defer { importedData = nil }
         let warning: String?
+        let normalized: (apps: [NetworkScene], dns: [DNSScene])
         do {
             warning = try SettingsImportService.apply(data)
+            normalized = try data.normalizedScenes()
         } catch {
             Toast.error(error.localizedDescription)
             return
@@ -476,12 +615,11 @@ struct SettingsView: View {
         mihomoViewModel.refreshStatus()
         settingsViewModel.reload()
 
-        // A successful import can recover a startup blocked by unreadable scene files.
-        networkMonitor.startMonitoring(scenes: data.appControlScenes, dnsScenes: data.dnsControlScenes)
-        networkMonitor.updateScenes(data.appControlScenes)
-        networkMonitor.updateDNSScenes(data.dnsControlScenes)
+        sceneStore.applyImportedScenes(
+            appScenes: normalized.apps,
+            dnsScenes: normalized.dns
+        )
 
-        // 显示成功提示
         Toast.success(L10n.format(
             "已导入 %lld 个场景和 %lld 个 DNS 场景",
             data.appControlScenes.count,
@@ -493,216 +631,12 @@ struct SettingsView: View {
         }
         AppLogger.info("✅ 配置导入完成")
     }
-
-    // MARK: - API Key Settings Section
-
-    @ViewBuilder
-    private var apiKeySettingsSection: some View {
-        @Bindable var settings = settingsViewModel
-        if let keyLoadError = settingsViewModel.apiKeyLoadError {
-            GroupBox {
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
-                    Text(keyLoadError).foregroundStyle(.red).textSelection(.enabled)
-                    Button("重试") {
-                        settingsViewModel.retryAPIKeyLoad()
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(DesignSystem.Spacing.small)
-            }
-        } else {
-            GroupBox {
-            VStack(alignment: .leading, spacing: 16) {
-                // 有免费 API 的数据源（配置后使用付费版）
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("支持免费访问")
-                        .font(.caption)
-                        .fontWeight(.medium)
-                        .foregroundStyle(.secondary)
-
-                    // IPinfo
-                    APIKeyInputRow(
-                        label: "IPinfo",
-                        placeholder: "Token",
-                        value: $settings.apiKeys.ipinfoToken,
-                        helpURL: "https://ipinfo.io/signup"
-                    )
-
-                    // ipapi.is
-                    APIKeyInputRow(
-                        label: "ipapi.is",
-                        placeholder: "API Key",
-                        value: $settings.apiKeys.ipapiKey,
-                        helpURL: "https://ipapi.is/"
-                    )
-
-                    // DB-IP
-                    APIKeyInputRow(
-                        label: "DB-IP",
-                        placeholder: "API Key",
-                        value: $settings.apiKeys.dbipKey,
-                        helpURL: "https://db-ip.com/api/"
-                    )
-
-                    // IPWHOIS
-                    APIKeyInputRow(
-                        label: "IPWHOIS",
-                        placeholder: "API Key",
-                        value: $settings.apiKeys.ipwhoisKey,
-                        helpURL: "https://ipwhois.io/documentation"
-                    )
-                }
-
-                Divider()
-
-                // 纯付费数据源
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("付费数据源")
-                        .font(.caption)
-                        .fontWeight(.medium)
-                        .foregroundStyle(.secondary)
-
-                    // AbuseIPDB
-                    APIKeyInputRow(
-                        label: "AbuseIPDB",
-                        placeholder: "API Key",
-                        value: $settings.apiKeys.abuseipdbKey,
-                        helpURL: "https://www.abuseipdb.com/api"
-                    )
-
-                    // IP2Location
-                    APIKeyInputRow(
-                        label: "IP2Location",
-                        placeholder: "API Key",
-                        value: $settings.apiKeys.ip2locationKey,
-                        helpURL: "https://www.ip2location.io/"
-                    )
-
-                    // ipregistry
-                    APIKeyInputRow(
-                        label: "ipregistry",
-                        placeholder: "API Key",
-                        value: $settings.apiKeys.ipregistryKey,
-                        helpURL: "https://ipregistry.co/"
-                    )
-                }
-
-
-            }
-            .padding(DesignSystem.Spacing.small)
-            }
-        }
-    }
-
-    private var loggingSection: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.medium) {
-                HStack(alignment: .center, spacing: DesignSystem.Spacing.standard) {
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.extraSmall) {
-                        Text("日志等级")
-                        Text("仅记录所选等级及以上的日志，修改后立即生效。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Picker("日志等级", selection: $logSettings.minimumLevel) {
-                        ForEach(LogLevel.allCases, id: \.self) { level in
-                            Text(level.displayName.trimmingCharacters(in: .whitespaces)).tag(level)
-                        }
-                    }
-                    .labelsHidden()
-                    .controlSize(.regular)
-                    .fixedSize()
-                }
-
-                Divider()
-
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
-                        Text("当前日志文件（打开文件夹后将选中此文件，可使用文本编辑器查看）")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(LogStore.shared.logFileURL.lastPathComponent)
-                            .font(.body.monospaced())
-                            .textSelection(.enabled)
-                    }
-
-                    Spacer()
-
-                    Button("打开日志文件", systemImage: "folder") {
-                        let url = LogStore.shared.logFileURL
-                        if FileManager.default.fileExists(atPath: url.path) {
-                            NSWorkspace.shared.activateFileViewerSelecting([url])
-                        } else if !NSWorkspace.shared.open(url.deletingLastPathComponent()) {
-                            Toast.error(L10n.string("无法打开日志文件夹"))
-                        }
-                    }
-                    .buttonStyle(.glass)
-                    .fixedSize()
-                }
-            }
-            .padding(DesignSystem.Spacing.small)
-        }
-    }
-
-    // MARK: - Permissions Section
-
-    private var permissionsSection: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.medium) {
-                ForEach(Array(permissionManager.permissions.enumerated()), id: \.element.type.displayName) { index, permission in
-                    if index > 0 {
-                        Divider()
-                    }
-
-                    HStack(alignment: .center, spacing: DesignSystem.Spacing.medium) {
-                        Image(systemName: permission.isGranted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                            .foregroundStyle(Color(permission.statusColor))
-                            .font(.system(size: 14))
-
-                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.extraSmall) {
-                            HStack(alignment: .firstTextBaseline, spacing: DesignSystem.Spacing.small) {
-                                Text(permission.type.displayName)
-                                    .font(.system(size: 14, weight: .medium))
-                                Text(permission.statusText)
-                                    .font(.caption)
-                                    .foregroundStyle(Color(permission.statusColor))
-                                    .fixedSize()
-                            }
-                            Text(permission.detailText)
-                                .font(.caption)
-                                .foregroundStyle(permission.isGranted ? Color.secondary : Color.orange)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        switch permission.type {
-                        case .accessibility:
-                            if !permission.isGranted {
-                                Button("打开设置") {
-                                    permissionManager.openAccessibilitySettings()
-                                }
-                                .buttonStyle(.glassProminent)
-                                .controlSize(.regular)
-                                .fixedSize()
-                            }
-                        case .helperTool:
-                            HelperActionButton(dnsManager: dnsManager)
-                                .fixedSize()
-                        }
-                    }
-                }
-            }
-            .padding(DesignSystem.Spacing.small)
-        }
-    }
 }
 
 // MARK: - Helper Action Button
 
 private struct HelperActionButton: View {
     let dnsManager: DNSManager
-
     @State private var operation: Operation?
 
     private enum Operation {
@@ -715,7 +649,7 @@ private struct HelperActionButton: View {
         Group {
             switch dnsManager.helperStatus {
             case .enabledUnhealthy, .healthy:
-                HStack(spacing: DesignSystem.Spacing.small) {
+                HStack(spacing: 8) {
                     Button {
                         checkHelperHealth()
                     } label: {
@@ -762,14 +696,12 @@ private struct HelperActionButton: View {
         dnsManager.installHelper { success, error in
             DispatchQueue.main.async {
                 operation = nil
-
                 if success {
                     Toast.success(L10n.string("DNS Helper 已成功安装"))
                 } else if dnsManager.helperStatus == .requiresApproval {
                     Toast.info(L10n.string("Helper 已注册，请在系统设置的登录项中批准"))
                 } else {
-                    let message = error?.localizedDescription ?? L10n.string("安装失败，请重试")
-                    Toast.error(message)
+                    Toast.error(error?.localizedDescription ?? L10n.string("安装失败，请重试"))
                 }
             }
         }
@@ -780,7 +712,6 @@ private struct HelperActionButton: View {
         dnsManager.checkHelperHealth { result in
             DispatchQueue.main.async {
                 operation = nil
-
                 switch result {
                 case .success(let version):
                     Toast.success(L10n.format("Helper 连接正常，版本：%@", version))
@@ -796,12 +727,10 @@ private struct HelperActionButton: View {
         dnsManager.uninstallHelper { success, error in
             DispatchQueue.main.async {
                 operation = nil
-
                 if success {
                     Toast.success(L10n.string("DNS Helper 已成功卸载"))
                 } else {
-                    let message = error?.localizedDescription ?? L10n.string("卸载失败，请重试")
-                    Toast.error(message)
+                    Toast.error(error?.localizedDescription ?? L10n.string("卸载失败，请重试"))
                 }
             }
         }
@@ -818,10 +747,11 @@ private struct APIKeyInputRow: View {
     @State private var isSecure = true
 
     var body: some View {
-        HStack(spacing: DesignSystem.Spacing.small) {
-            HStack(spacing: DesignSystem.Spacing.extraSmall) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
                 Text(L10n.string(label))
-                    .font(.system(size: 13))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
 
                 Button {
@@ -830,29 +760,30 @@ private struct APIKeyInputRow: View {
                     }
                 } label: {
                     Image(systemName: "questionmark.circle")
+                        .font(.caption)
                         .foregroundStyle(.blue)
-                        .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("获取 API Key"))
                 .help("获取 API Key")
             }
-            .frame(width: 120, alignment: .leading)
 
-            ClearableSettingsField(placeholder: placeholder, text: $value, isSecure: isSecure)
-                .accessibilityLabel(L10n.string(label))
+            HStack(spacing: 8) {
+                ClearableSettingsField(placeholder: placeholder, text: $value, isSecure: isSecure)
+                    .accessibilityLabel(L10n.string(label))
 
-            Button {
-                isSecure.toggle()
-            } label: {
-                Image(systemName: isSecure ? "eye.slash" : "eye")
-                    .foregroundStyle(.secondary)
-                    .font(.system(size: 12))
-                    .frame(width: DesignSystem.Input.actionHeight, height: DesignSystem.Input.actionHeight)
+                Button {
+                    isSecure.toggle()
+                } label: {
+                    Image(systemName: isSecure ? "eye.slash" : "eye")
+                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12))
+                        .frame(width: DesignSystem.Input.actionHeight, height: DesignSystem.Input.actionHeight)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isSecure ? Text("显示") : Text("隐藏"))
+                .help(isSecure ? L10n.string("显示") : L10n.string("隐藏"))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(isSecure ? Text("显示") : Text("隐藏"))
-            .help(isSecure ? L10n.string("显示") : L10n.string("隐藏"))
         }
     }
 }
@@ -884,7 +815,7 @@ private struct ClearableSettingsField: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("清空"))
                 .help("清空")
-                .padding(.trailing, DesignSystem.Spacing.extraSmall)
+                .padding(.trailing, 4)
             }
         }
     }

@@ -12,8 +12,8 @@ import SwiftUI
 enum DesignSystem {
 
     enum Window {
-        static let width: CGFloat = 540
-        static let minimumHeight: CGFloat = 720
+        static let width: CGFloat = 380
+        static let minimumHeight: CGFloat = 580
     }
 
     enum Input {

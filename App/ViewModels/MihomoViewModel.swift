@@ -57,11 +57,11 @@ final class MihomoViewModel {
         let kernelPath: String
     }
 
-    private(set) var operationResults: [KernelTool: OperationResult] = [:]
+    private(set) var latestOperationResult: OperationResult?
     private(set) var activeTool: KernelTool?
 
-    func operationResult(for tool: KernelTool) -> OperationResult? {
-        guard let config, let result = operationResults[tool], result.kernelPath == config.kernelPath else {
+    var currentOperationResult: OperationResult? {
+        guard let config, let result = latestOperationResult, result.kernelPath == config.kernelPath else {
             return nil
         }
         return result
@@ -133,7 +133,7 @@ final class MihomoViewModel {
     func backupKernel() {
         guard !isLoading, !isDownloading else { return }
         guard let snapshot = config else { reportConfigurationFailure(); return }
-        operationResults[.backup] = nil
+        latestOperationResult = nil
         activeTool = .backup
         AppLogger.debug("开始备份内核操作")
         isLoading = true
@@ -163,7 +163,8 @@ final class MihomoViewModel {
 
                 try await fileService.backupKernel(kernelPath: snapshot.kernelPath, beginCommit: beginKernelCommit)
 
-                operationResults[.backup] = OperationResult(message: L10n.string("内核备份成功"), isError: false, kernelPath: snapshot.kernelPath)
+                let result = OperationResult(message: L10n.string("内核备份成功"), isError: false, kernelPath: snapshot.kernelPath)
+                latestOperationResult = result
                 Toast.success(L10n.string("内核备份成功"))
                 AppLogger.info("内核备份操作完成")
             } catch {
@@ -181,7 +182,7 @@ final class MihomoViewModel {
     func replaceKernel() {
         guard !isLoading, !isDownloading else { return }
         guard let snapshot = config else { reportConfigurationFailure(); return }
-        operationResults[.replace] = nil
+        latestOperationResult = nil
         guard !snapshot.kernelPath.isEmpty else {
             Toast.error(L10n.string("请前往设置的服务组配置内核文件路径"))
             return
@@ -224,7 +225,8 @@ final class MihomoViewModel {
 
                 try await downloadAndReplaceKernel(config: snapshot, downloadID: downloadID)
 
-                operationResults[.replace] = OperationResult(message: L10n.string("内核替换成功"), isError: false, kernelPath: snapshot.kernelPath)
+                let result = OperationResult(message: L10n.string("内核替换成功"), isError: false, kernelPath: snapshot.kernelPath)
+                latestOperationResult = result
                 Toast.success(L10n.string("内核替换成功"))
                 AppLogger.info("内核替换操作完成")
             } catch {
@@ -285,7 +287,7 @@ final class MihomoViewModel {
     func restoreKernel() {
         guard !isLoading, !isDownloading else { return }
         guard let snapshot = config else { reportConfigurationFailure(); return }
-        operationResults[.restore] = nil
+        latestOperationResult = nil
         activeTool = .restore
         AppLogger.debug("开始恢复内核操作")
         isLoading = true
@@ -312,7 +314,8 @@ final class MihomoViewModel {
 
                 try await fileService.restoreKernel(kernelPath: snapshot.kernelPath, beginCommit: beginKernelCommit)
 
-                operationResults[.restore] = OperationResult(message: L10n.string("内核恢复成功"), isError: false, kernelPath: snapshot.kernelPath)
+                let result = OperationResult(message: L10n.string("内核恢复成功"), isError: false, kernelPath: snapshot.kernelPath)
+                latestOperationResult = result
                 Toast.success(L10n.string("内核恢复成功"))
                 AppLogger.info("内核恢复操作完成")
             } catch {
@@ -377,7 +380,8 @@ final class MihomoViewModel {
         } else {
             message = error.localizedDescription
         }
-        operationResults[tool] = OperationResult(message: message, isError: true, kernelPath: kernelPath)
+        let result = OperationResult(message: message, isError: true, kernelPath: kernelPath)
+        latestOperationResult = result
         Toast.error(message)
         AppLogger.error("操作失败: \(message)")
     }

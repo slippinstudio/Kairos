@@ -3,176 +3,130 @@
 //  Kairos
 //
 //  Created by SlippinDylan on 2026/01/07.
-//  网络工具 - IP质量卡片 - 完成状态
-//
-//  ## 2026/01/08 重构
-//  - 恢复表格布局（风险因子、流媒体、评分对比）
-//  - 新增通用 DataTable 组件，支持泛型数据和声明式列定义
-//  - 新增 BoolIndicator 组件，替代原 BoolIconView
 //
 
 import SwiftUI
 
-// MARK: - IP Quality Card Completed View
-
-/// 网络工具卡片 - 完成状态视图
-///
-/// ## 设计说明
-/// - 使用表格布局展示多数据源对比信息
-/// - 通用 DataTable 组件实现表格复用
-/// - Tables render directly in the result sheet; only wide tables scroll horizontally.
 struct IPQualityCardCompletedView: View {
-    static let minimumTableWidth: CGFloat = 640
-    // MARK: - Properties
-
     let result: IPQualityResult
 
-    // MARK: - Body
-
     var body: some View {
-        VStack(spacing: DesignSystem.Spacing.standard) {
-            // 风险评分大卡片
+        VStack(alignment: .leading, spacing: 16) {
             riskScoreBigCard
-
-            // 基础信息卡片
             basicInfoCard
 
-            // IP类型属性卡片（表格）
             if let multiSource = result.multiSourceData, !multiSource.ipTypes.isEmpty {
                 ipTypeTableCard(ipTypes: multiSource.ipTypes)
             }
 
-            // 风险评分对比卡片（表格）
             if let multiSource = result.multiSourceData, !multiSource.riskScores.isEmpty {
                 riskScoreTableCard(riskScores: multiSource.riskScores)
             }
 
-            // 风险因子对比卡片（表格）
             if let multiSource = result.multiSourceData, !multiSource.riskFactors.isEmpty {
                 riskFactorsTableCard(riskFactors: multiSource.riskFactors)
             }
 
-            // 流媒体解锁卡片（表格）
             streamingServicesTableCard
 
-            // 邮件服务卡片
             if let emailStatus = result.emailStatus {
                 emailServiceCard(emailStatus: emailStatus)
             }
-
-            Spacer(minLength: 20)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Risk Score Big Card
 
-    /// 风险评分大卡片（保持原有设计）
     private var riskScoreBigCard: some View {
-        GroupBox {
-            VStack(spacing: 12) {
-                Text("风险评分")
-                    .font(.headline)
+        VStack(spacing: 10) {
+            Text("风险评分")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            if let multiSource = result.multiSourceData, !multiSource.riskScores.isEmpty {
+                Text("\(result.riskScore)")
+                    .font(.system(size: 64, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(riskLevelColor)
+
+                Text(result.riskLevel.displayName)
+                    .font(.callout.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 5)
+                    .background(riskLevelColor.opacity(0.15), in: Capsule())
+                    .foregroundStyle(riskLevelColor)
+            } else {
+                Text("未获取评分")
+                    .font(.title3)
                     .foregroundStyle(.secondary)
-
-                if let multiSource = result.multiSourceData, !multiSource.riskScores.isEmpty {
-                    Text("\(result.riskScore)")
-                        .font(.system(size: 72, weight: .bold))
-                        .foregroundStyle(riskLevelColor)
-
-                    Text(result.riskLevel.displayName)
-                        .font(.title3)
-                        .fontWeight(.medium)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
-                        .background(riskLevelColor.opacity(0.2))
-                        .foregroundStyle(riskLevelColor)
-                        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium))
-                } else {
-                    Text("未获取评分")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                }
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 20)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 22)
+        .modernCard()
     }
 
     private var riskLevelColor: Color {
         switch result.riskLevel {
-        case .veryLow, .low:
-            return .green
-        case .medium:
-            return .orange
-        case .high, .veryHigh:
-            return .red
+        case .veryLow, .low: .green
+        case .medium: .orange
+        case .high, .veryHigh: .red
         }
     }
 
     // MARK: - Basic Info Card
 
-    /// 基础信息卡片（键值对布局）
     private var basicInfoCard: some View {
-        GroupBox {
-            VStack(spacing: 12) {
-                InfoRow(label: "IP 地址", value: result.ip)
-                InfoRow(label: "IP 版本", value: "IPv\(result.ipVersion)")
+        sectionWrapper("基础信息", systemImage: "info.circle.fill", tint: .blue) {
+            VStack(spacing: 0) {
+                InfoRow(label: "IP 地址", value: result.ip).padding(.vertical, 8)
+                rowDivider
+                InfoRow(label: "IP 版本", value: "IPv\(result.ipVersion)").padding(.vertical, 8)
                 if let asn = result.asn {
-                    InfoRow(label: "ASN", value: asn)
+                    rowDivider
+                    InfoRow(label: "ASN", value: asn).padding(.vertical, 8)
                 }
                 if let org = result.organization {
-                    InfoRow(label: "组织", value: org)
+                    rowDivider
+                    InfoRow(label: "组织", value: org).padding(.vertical, 8)
                 }
-                InfoRow(label: "IP 类型", value: result.ipType.displayName)
+                rowDivider
+                InfoRow(label: "IP 类型", value: result.ipType.displayName).padding(.vertical, 8)
                 if let country = result.country {
-                    InfoRow(label: "国家", value: country)
+                    rowDivider
+                    InfoRow(label: "国家", value: country).padding(.vertical, 8)
                 }
                 if let city = result.city {
-                    InfoRow(label: "城市", value: city)
+                    rowDivider
+                    InfoRow(label: "城市", value: city).padding(.vertical, 8)
                 }
                 if let timezone = result.timezone {
-                    InfoRow(label: "时区", value: timezone)
+                    rowDivider
+                    InfoRow(label: "时区", value: timezone).padding(.vertical, 8)
                 }
             }
-            .padding(DesignSystem.Spacing.small)
-        } label: {
-            Label("基础信息", systemImage: "info.circle.fill")
-                .foregroundStyle(.blue)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+            .modernCard()
         }
     }
 
     // MARK: - IP Type Table Card
 
-    /// IP 类型对比卡片（表格布局）
     private func ipTypeTableCard(ipTypes: [DataSourceIPType]) -> some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
-            Label("IP 类型对比", systemImage: "network")
-                .foregroundStyle(.purple)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-
-            DataTable(
+        sectionWrapper("IP 类型对比", systemImage: "network", tint: .purple) {
+            ModernDataTable(
                 data: ipTypes,
                 columns: [
                     TableColumn(title: "数据源", width: .flexible) { item in
-                        AnyView(
-                            Text(item.source)
-                                .font(.system(size: 13))
-                        )
+                        AnyView(Text(item.source).font(.callout.weight(.medium)))
                     },
                     TableColumn(title: "使用类型", width: .flexible) { item in
-                        AnyView(
-                            Text(item.usageType ?? "-")
-                                .font(.system(size: 13))
-                        )
+                        AnyView(Text(item.usageType ?? "-").font(.callout))
                     },
                     TableColumn(title: "公司类型", width: .flexible) { item in
-                        AnyView(
-                            Text(item.companyType ?? "-")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                        )
+                        AnyView(Text(item.companyType ?? "-").font(.callout).foregroundStyle(.secondary))
                     }
                 ]
             )
@@ -181,31 +135,23 @@ struct IPQualityCardCompletedView: View {
 
     // MARK: - Risk Score Table Card
 
-    /// 风险评分对比卡片（表格布局）
     private func riskScoreTableCard(riskScores: [DataSourceRiskScore]) -> some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
-            Label("风险评分对比", systemImage: "exclamationmark.shield.fill")
-                .foregroundStyle(.orange)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-
-            DataTable(
+        sectionWrapper("风险评分对比", systemImage: "exclamationmark.shield.fill", tint: .orange) {
+            ModernDataTable(
                 data: riskScores,
                 columns: [
-                    TableColumn(title: "数据源", width: .fixed(120)) { item in
-                        AnyView(
-                            Text(item.source)
-                                .font(.system(size: 13))
-                        )
+                    TableColumn(title: "数据源", width: .flexible) { item in
+                        AnyView(Text(item.source).font(.callout.weight(.medium)))
                     },
-                    TableColumn(title: "评分", width: .fixed(60)) { item in
+                    TableColumn(title: "评分", width: .fixed(90)) { item in
                         AnyView(
                             Text("\(item.score)")
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.callout.weight(.bold))
+                                .monospacedDigit()
                                 .foregroundStyle(scoreColor(item.score))
                         )
                     },
-                    TableColumn(title: "等级", width: .flexible) { item in
+                    TableColumn(title: "等级", width: .fixed(120), alignment: .trailing) { item in
                         AnyView(RiskLevelTag(level: item.level))
                     }
                 ]
@@ -214,56 +160,43 @@ struct IPQualityCardCompletedView: View {
     }
 
     private func scoreColor(_ score: Int) -> Color {
-        if score < 30 {
-            return .green
-        } else if score < 70 {
-            return .orange
-        } else {
-            return .red
-        }
+        if score < 30 { return .green }
+        if score < 70 { return .orange }
+        return .red
     }
 
     // MARK: - Risk Factors Table Card
 
-    /// 风险因子对比卡片（表格布局）
     private func riskFactorsTableCard(riskFactors: [DataSourceRiskFactors]) -> some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
-            Label("风险因子对比", systemImage: "shield.checkered")
-                .foregroundStyle(.red)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-
-            DataTable(
+        sectionWrapper("风险因子对比", systemImage: "shield.checkered", tint: .red) {
+            ModernDataTable(
                 data: riskFactors,
                 columns: [
                     TableColumn(title: "数据源", width: .flexible) { item in
-                        AnyView(
-                            Text(item.source)
-                                .font(.system(size: 13))
-                        )
+                        AnyView(Text(item.source).font(.callout.weight(.medium)))
                     },
-                    TableColumn(title: "地区", width: .fixed(50)) { item in
+                    TableColumn(title: "地区", width: .fixed(56), alignment: .center) { item in
                         AnyView(
                             Text(item.region.map { GeoUtils.countryFlag(countryCode: $0) } ?? "-")
                                 .font(.system(size: 16))
                         )
                     },
-                    TableColumn(title: "代理", width: .fixed(40)) { item in
+                    TableColumn(title: "代理", width: .fixed(62), alignment: .center) { item in
                         AnyView(BoolIndicator(value: item.isProxy))
                     },
-                    TableColumn(title: "Tor", width: .fixed(40)) { item in
+                    TableColumn(title: "Tor", width: .fixed(56), alignment: .center) { item in
                         AnyView(BoolIndicator(value: item.isTor))
                     },
-                    TableColumn(title: "VPN", width: .fixed(40)) { item in
+                    TableColumn(title: "VPN", width: .fixed(56), alignment: .center) { item in
                         AnyView(BoolIndicator(value: item.isVPN))
                     },
-                    TableColumn(title: "机房", width: .fixed(40)) { item in
+                    TableColumn(title: "机房", width: .fixed(78), alignment: .center) { item in
                         AnyView(BoolIndicator(value: item.isDatacenter))
                     },
-                    TableColumn(title: "滥用", width: .fixed(40)) { item in
+                    TableColumn(title: "滥用", width: .fixed(62), alignment: .center) { item in
                         AnyView(BoolIndicator(value: item.isAbuser))
                     },
-                    TableColumn(title: "机器人", width: .fixed(50)) { item in
+                    TableColumn(title: "机器人", width: .fixed(64), alignment: .center) { item in
                         AnyView(BoolIndicator(value: item.isBot))
                     }
                 ]
@@ -273,49 +206,35 @@ struct IPQualityCardCompletedView: View {
 
     // MARK: - Streaming Services Table Card
 
-    /// 流媒体解锁卡片（表格布局）
     private var streamingServicesTableCard: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
-            Label("流媒体及 AI 服务解锁检测", systemImage: "play.circle.fill")
-                .foregroundStyle(.purple)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-
-            DataTable(
+        sectionWrapper("流媒体及 AI 服务解锁检测", systemImage: "play.circle.fill", tint: .purple) {
+            ModernDataTable(
                 data: streamingServices,
                 columns: [
                     TableColumn(title: "服务商", width: .flexible) { item in
-                        AnyView(
-                            Text(item.name)
-                                .font(.system(size: 13))
-                        )
+                        AnyView(Text(item.name).font(.callout.weight(.medium)))
                     },
-                    TableColumn(title: "状态", width: .flexible) { item in
+                    TableColumn(title: "状态", width: .fixed(110), alignment: .center) { item in
                         AnyView(
                             Text(item.status)
-                                .font(.system(size: 13))
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 3)
+                                .background((item.isAvailable ? Color.green : Color.red).opacity(0.14), in: Capsule())
                                 .foregroundStyle(item.isAvailable ? .green : .red)
                         )
                     },
-                    TableColumn(title: "地区", width: .fixed(50)) { item in
-                        AnyView(
-                            Text(item.regionFlag)
-                                .font(.system(size: 16))
-                        )
+                    TableColumn(title: "地区", width: .fixed(64), alignment: .center) { item in
+                        AnyView(Text(item.regionFlag).font(.system(size: 16)))
                     },
-                    TableColumn(title: "方式", width: .flexible) { item in
-                        AnyView(
-                            Text(item.unlockType)
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                        )
+                    TableColumn(title: "方式", width: .fixed(100), alignment: .trailing) { item in
+                        AnyView(Text(item.unlockType).font(.callout).foregroundStyle(.secondary))
                     }
                 ]
             )
         }
     }
 
-    /// 流媒体服务数据
     private var streamingServices: [StreamingServiceRow] {
         var services: [StreamingServiceRow] = []
 
@@ -388,52 +307,89 @@ struct IPQualityCardCompletedView: View {
 
     // MARK: - Email Service Card
 
-    /// 邮件服务卡片（简单布局，不需要表格）
     private func emailServiceCard(emailStatus: EmailStatus) -> some View {
-        GroupBox {
-            VStack(spacing: 12) {
+        sectionWrapper("邮件服务", systemImage: "envelope.fill", tint: .blue) {
+            VStack(spacing: 0) {
                 HStack {
                     Text("端口 25")
-                        .font(.subheadline)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    HStack(spacing: 6) {
-                        Image(systemName: emailStatus.port25Open ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .foregroundStyle(emailStatus.port25Open ? .green : .red)
-                        Text(emailStatus.port25Open ? L10n.string("开放") : L10n.string("关闭"))
-                            .fontWeight(.medium)
-                            .foregroundStyle(emailStatus.port25Open ? .green : .red)
-                    }
+                    statusPill(
+                        text: emailStatus.port25Open ? L10n.string("开放") : L10n.string("关闭"),
+                        isPositive: emailStatus.port25Open
+                    )
                 }
+                .padding(.vertical, 9)
 
-                Divider()
+                rowDivider
 
                 HStack {
                     Text("SMTP 连接")
-                        .font(.subheadline)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    HStack(spacing: 6) {
-                        Image(systemName: emailStatus.smtpConnectable ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .foregroundStyle(emailStatus.smtpConnectable ? .green : .red)
-                        Text(emailStatus.smtpConnectable ? L10n.string("正常") : L10n.string("无法连接"))
-                            .fontWeight(.medium)
-                            .foregroundStyle(emailStatus.smtpConnectable ? .green : .red)
-                    }
+                    statusPill(
+                        text: emailStatus.smtpConnectable ? L10n.string("正常") : L10n.string("无法连接"),
+                        isPositive: emailStatus.smtpConnectable
+                    )
                 }
+                .padding(.vertical, 9)
             }
-            .padding(DesignSystem.Spacing.small)
-        } label: {
-            Label("邮件服务", systemImage: "envelope.fill")
-                .foregroundStyle(.blue)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 2)
+            .modernCard()
         }
     }
 
+    // MARK: - Helpers
+
+    private func sectionWrapper<Content: View>(
+        _ title: LocalizedStringKey,
+        systemImage: String,
+        tint: Color,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: systemImage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(tint)
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func statusPill(text: String, isPositive: Bool) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: isPositive ? "checkmark.circle.fill" : "xmark.circle.fill")
+                .font(.caption)
+            Text(text)
+                .font(.caption.weight(.semibold))
+        }
+        .foregroundStyle(isPositive ? .green : .red)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 3)
+        .background((isPositive ? Color.green : Color.red).opacity(0.14), in: Capsule())
+    }
+
+    private var rowDivider: some View {
+        Divider().overlay(Color.primary.opacity(0.05))
+    }
+}
+
+private extension View {
+    func modernCard() -> some View {
+        background(Color(nsColor: .quaternarySystemFill), in: RoundedRectangle(cornerRadius: 12))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5)
+            }
+    }
 }
 
 // MARK: - Streaming Service Row
 
-/// 流媒体服务行数据模型
 private struct StreamingServiceRow {
     let name: String
     let status: String
@@ -442,155 +398,123 @@ private struct StreamingServiceRow {
     let unlockType: String
 }
 
-// MARK: - Data Table Component
+// MARK: - Modern Full-Width Data Table
 
-/// 通用数据表格组件
-///
-/// ## 设计说明
-/// - 泛型设计，支持任意数据类型
-/// - 声明式列定义（标题 + 宽度 + 内容渲染）
-/// - 自动处理表头样式、斑马纹、分隔线
-private struct DataTable<T>: View {
+private struct ModernDataTable<T>: View {
     let data: [T]
     let columns: [TableColumn<T>]
 
     var body: some View {
-        ScrollView(.horizontal) {
-            tableContent
-                .frame(minWidth: IPQualityCardCompletedView.minimumTableWidth)
-        }
-    }
-
-    private var tableContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // 表头
             headerRow
+            Divider().overlay(Color.primary.opacity(0.07))
 
-            Divider()
-
-            // 数据行
             ForEach(Array(data.enumerated()), id: \.offset) { index, item in
                 dataRow(item: item, index: index)
-
                 if index < data.count - 1 {
                     Divider()
+                        .padding(.horizontal, 14)
+                        .overlay(Color.primary.opacity(0.04))
                 }
             }
         }
-        .overlay(
-            Rectangle()
-                .strokeBorder(Color(NSColor.separatorColor), lineWidth: 1)
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .modernCard()
     }
-
-    // MARK: - Header Row
 
     private var headerRow: some View {
         HStack(spacing: 0) {
-            ForEach(Array(columns.enumerated()), id: \.offset) { index, column in
+            ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
                 Text(L10n.string(column.title))
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: column.width.maxWidth, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-
-                if index < columns.count - 1 {
-                    Divider().frame(height: 20)
-                }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .columnFrame(column.width, alignment: column.alignment)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 9)
             }
         }
-        .background(Color(NSColor.controlBackgroundColor))
+        .background(Color.primary.opacity(0.035))
     }
-
-    // MARK: - Data Row
 
     private func dataRow(item: T, index: Int) -> some View {
         HStack(spacing: 0) {
-            ForEach(Array(columns.enumerated()), id: \.offset) { colIndex, column in
+            ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
                 column.content(item)
-                    .frame(maxWidth: column.width.maxWidth, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-
-                if colIndex < columns.count - 1 {
-                    Divider().frame(height: 20)
-                }
+                    .columnFrame(column.width, alignment: column.alignment)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 9)
             }
         }
-        .background(index % 2 == 0 ? Color.clear : Color(NSColor.controlBackgroundColor).opacity(0.3))
+        .background(index.isMultiple(of: 2) ? Color.clear : Color.primary.opacity(0.02))
     }
 }
 
-// MARK: - Table Column
+private extension View {
+    @ViewBuilder
+    func columnFrame(_ width: ColumnWidth, alignment: Alignment) -> some View {
+        switch width {
+        case .fixed(let value):
+            frame(width: value, alignment: alignment)
+        case .flexible:
+            frame(maxWidth: .infinity, alignment: alignment)
+        }
+    }
+}
 
-/// 表格列定义
 private struct TableColumn<T> {
     let title: String
     let width: ColumnWidth
+    let alignment: Alignment
     let content: (T) -> AnyView
 
-    init(title: String, width: ColumnWidth = .flexible, content: @escaping (T) -> AnyView) {
+    init(
+        title: String,
+        width: ColumnWidth = .flexible,
+        alignment: Alignment = .leading,
+        content: @escaping (T) -> AnyView
+    ) {
         self.title = title
         self.width = width
+        self.alignment = alignment
         self.content = content
     }
 }
 
-/// 列宽度类型
 private enum ColumnWidth {
     case fixed(CGFloat)
     case flexible
-
-    var maxWidth: CGFloat? {
-        switch self {
-        case .fixed(let width):
-            return width
-        case .flexible:
-            return .infinity
-        }
-    }
 }
 
-// MARK: - Bool Indicator
-
-/// 布尔值指示器
-///
-/// ## 显示逻辑
-/// - `true`（有风险）：红色 ✗
-/// - `false`（无风险）：绿色 ✓
-/// - `nil`（未知）：灰色 -
 private struct BoolIndicator: View {
     let value: Bool?
 
     var body: some View {
         Group {
-            if let value = value {
+            if let value {
                 Image(systemName: value ? "xmark.circle.fill" : "checkmark.circle.fill")
                     .foregroundStyle(value ? .red : .green)
             } else {
                 Image(systemName: "minus.circle")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.tertiary)
             }
         }
-        .font(.system(size: 13))
+        .font(.system(size: 14))
     }
 }
 
-// MARK: - Risk Level Tag
-
-/// 风险等级标签
 private struct RiskLevelTag: View {
     let level: String
 
     var body: some View {
         Text(level)
-            .font(.system(size: 11))
-            .padding(.horizontal, 8)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 10)
             .padding(.vertical, 3)
-            .background(tagColor.opacity(0.2))
+            .background(tagColor.opacity(0.15), in: Capsule())
             .foregroundStyle(tagColor)
-            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small))
     }
 
     private var tagColor: Color {
@@ -605,14 +529,4 @@ private struct RiskLevelTag: View {
             return .secondary
         }
     }
-}
-
-// MARK: - Preview
-
-#Preview {
-    ScrollView {
-        IPQualityCardCompletedView(result: IPQualityResult())
-        .padding()
-    }
-    .frame(width: 800, height: 600)
 }

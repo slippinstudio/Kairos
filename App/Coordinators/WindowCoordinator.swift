@@ -28,7 +28,9 @@ final class WindowCoordinator: NSObject, NSPopoverDelegate {
         nonisolated(unsafe) var globalMonitor: Any?
     }
 
+    @ObservationIgnored var onOpenSettingsShortcut: (() -> Void)?
     @ObservationIgnored private let popover: NSPopover
+    var isPopoverShown: Bool { popover.isShown }
     @ObservationIgnored private weak var anchor: NSView?
     @ObservationIgnored private var pendingVisibility: Bool?
     @ObservationIgnored private var requestedWidth = DesignSystem.Window.width
@@ -86,7 +88,7 @@ final class WindowCoordinator: NSObject, NSPopoverDelegate {
 
     func showMainWindow(tab: Int? = nil) {
         if let tab {
-            guard [0, 1, 4, 5, 6].contains(tab) else {
+            guard [0, 1, 6].contains(tab) else {
                 AppLogger.warning("尝试切换到无效的 Tab 索引: \(tab)")
                 return
             }
@@ -192,10 +194,17 @@ final class WindowCoordinator: NSObject, NSPopoverDelegate {
             guard let self else { return event }
             if self.hasSystemDialog { return event }
             if event.type == .keyDown {
-                if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-                   event.charactersIgnoringModifiers?.lowercased() == "q" {
-                    self.hideMainWindow()
-                    return nil
+                if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+                    let key = event.charactersIgnoringModifiers?.lowercased()
+                    if key == "q" {
+                        self.hideMainWindow()
+                        return nil
+                    }
+                    if key == ",", let onOpenSettingsShortcut = self.onOpenSettingsShortcut {
+                        self.hideMainWindow()
+                        onOpenSettingsShortcut()
+                        return nil
+                    }
                 }
                 // Let text input handle Escape before SwiftUI receives an exit command.
                 return event

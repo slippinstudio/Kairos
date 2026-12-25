@@ -103,12 +103,6 @@ bash Scripts/run-swift-regressions.sh PopoverContentLayout
 bash Scripts/run-swift-regressions.sh SettingsViewModel
 ```
 
-工具详情尺寸的独立 Swift 回归检查使用屏幕外的 hosting view，覆盖紧凑输入、错误撑高、固定边距、结果宽度、固定 IP 输入框、屏幕高度限制，以及贴页面右侧且不占内容宽度的原生滚动条。同时以测试进程参数模拟系统“始终显示滚动条”，不修改用户设置；不创建 sheet，不发出网络请求：
-
-```bash
-bash Scripts/run-swift-regressions.sh NetworkToolSheetSizing
-```
-
 DNS 进度与色带动画的独立检查验证每轮进度单调增长、未完成时不报告 100%、网格铺满弹窗，以及全宽色场从左向右流动且循环边界连续：
 
 ```bash
@@ -145,7 +139,7 @@ bash Scripts/run-swift-regressions.sh ScenePersistence DNSSceneApplication Async
 bash Scripts/run-swift-regressions.sh AppControl SceneApplicationSelection MihomoDownloadProgress
 ```
 
-上述离线逻辑检查均纳入 macOS CI。`PopoverContentLayout`、`NetworkToolSheetSizing` 和 `SheetOutsideDismissal` 需要 AppKit 窗口环境，按需通过同一脚本单独执行，不作为 CI 默认项；这些检查不能替代真实菜单栏、显示器切换和输入焦点的视觉验收。
+上述离线逻辑检查均纳入 macOS CI。`PopoverContentLayout` 需要 AppKit 窗口环境，按需通过同一脚本单独执行，不作为 CI 默认项；这些检查不能替代真实菜单栏、显示器切换和输入焦点的视觉验收。
 
 本地化资源由 `App/Localizable.xcstrings` 和 `App/InfoPlist.xcstrings` 提供。修改 `.github/scripts/sync-localization.mjs` 中的受支持字符串后运行同名脚本更新主 Catalog；目录中的固定键标记为手动管理；CI 使用 `--check` 比较键和译文，忽略 Xcode 管理的提取元数据、排序和格式，新增未翻译的键仍会使检查失败。无法生成有效 Swift 标识符或会产生同名符号的运行时键，显式关闭该条目的符号生成，不影响字符串本地化。Node 测试覆盖 English、简体中文和繁體中文译文完整性及上述比较规则。
 

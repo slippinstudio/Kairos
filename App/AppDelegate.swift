@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Shared services live as long as the retained menu-bar interface.
     private let networkMonitor = NetworkMonitor()
+    private lazy var sceneStore = SceneStore(networkMonitor: networkMonitor)
     private let mihomoViewModel = MihomoViewModel()
     private let settingsViewModel = SettingsViewModel()
     private let networkToolsViewModel = NetworkToolsViewModel()
@@ -26,25 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func startNetworkMonitoring() {
         Task { @MainActor in
-            var scenes: [NetworkScene] = []
-            var dnsScenes: [DNSScene] = []
-            var loadErrors: [String] = []
-
-            do {
-                scenes = try SceneStorage.loadScenes()
-            } catch {
-                AppLogger.error("加载应用控制场景失败", error: error)
-                loadErrors.append(error.localizedDescription)
-            }
-
-            do {
-                dnsScenes = try DNSSceneStorage.shared.loadScenes()
-            } catch {
-                AppLogger.error("加载 DNS 场景失败", error: error)
-                loadErrors.append(error.localizedDescription)
-            }
-
-            networkMonitor.startMonitoring(scenes: scenes, dnsScenes: dnsScenes)
+            let loadErrors = sceneStore.loadScenes()
             if !loadErrors.isEmpty {
                 Toast.error(loadErrors.joined(separator: "\n"))
             }
@@ -60,21 +43,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppLogger.info("应用启动完成")
         NSApp.setActivationPolicy(.accessory)
         let statusBarController = StatusBarController(
-            onShowTab: { tab in
-                if let tab {
-                    WindowCoordinator.shared.showMainWindow(tab: tab)
-                } else {
-                    WindowCoordinator.shared.toggleMainWindow()
-                }
-            },
-            onHide: { WindowCoordinator.shared.hideMainWindow() },
-            onQuit: { [weak self] in
-                self?.requestExplicitQuit()
-            }
+            onToggle: { WindowCoordinator.shared.toggleMainWindow() }
         )
         self.statusBarController = statusBarController
+        StandaloneWindowManager.shared.configure(
+            networkMonitor: networkMonitor,
+            sceneStore: sceneStore,
+            mihomoViewModel: mihomoViewModel,
+            settingsViewModel: settingsViewModel
+        )
+        WindowCoordinator.shared.onOpenSettingsShortcut = {
+            StandaloneWindowManager.shared.openSettings()
+        }
         let content = ContentView()
             .environment(networkMonitor)
+            .environment(sceneStore)
             .environment(mihomoViewModel)
             .environment(settingsViewModel)
             .environment(networkToolsViewModel)
@@ -171,9 +154,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                          event.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
 
         return isLoginItem
-    }
-
-    private func requestExplicitQuit() {
-        NSApp.terminate(nil)
     }
 }

@@ -46,94 +46,57 @@ struct DNSSceneEditorDraft: Equatable {
 }
 
 struct NetworkMonitorView: View {
-    // MARK: - Environment
-
     @Environment(NetworkMonitor.self) private var networkMonitor
+    @Environment(SceneStore.self) private var sceneStore
     @Environment(WindowCoordinator.self) private var windowCoordinator
 
-    // MARK: - State
-
-    /// 场景类型枚举
     enum SceneType {
-        case appControl   // 应用控制
-        case dnsControl   // DNS控制
+        case appControl
+        case dnsControl
     }
 
-    // 应用控制场景
-    @State private var appScenes: [NetworkScene] = []
-
-    // DNS控制场景
-    @State private var dnsScenes: [DNSScene] = []
     @State private var dnsManager = DNSManager.shared
     @State private var showHelperNotInstalledAlert = false
 
-    @State private var appSceneLoadError: String?
-    @State private var dnsSceneLoadError: String?
-
     let sceneType: SceneType
-    @Binding var appSceneDraft: AppSceneEditorDraft?
-    @Binding var dnsSceneDraft: DNSSceneEditorDraft?
 
     private var activeSceneLoadError: String? {
-        sceneType == .appControl ? appSceneLoadError : dnsSceneLoadError
+        sceneType == .appControl ? sceneStore.appSceneLoadError : sceneStore.dnsSceneLoadError
     }
-
-    private var isShowingEditor: Bool {
-        sceneType == .appControl ? appSceneDraft != nil : dnsSceneDraft != nil
-    }
-
-    // MARK: - Body
 
     var body: some View {
-        Group {
-            if sceneType == .appControl, let draftBinding = Binding($appSceneDraft) {
-                SceneConfigSheet(
-                    draft: draftBinding,
-                    onCancel: {
-                        appSceneDraft = nil
-                        windowCoordinator.resetContentSize()
-                    },
-                    onSave: { newScene in
-                        var updated = appScenes
-                        if let index = updated.firstIndex(where: { $0.id == newScene.id }) {
-                            updated[index] = newScene
-                        } else {
-                            updated.append(newScene)
+        KairosScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                currentNetworkSection
+
+                if let activeSceneLoadError {
+                    PanelSection(sceneSectionTitle) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(activeSceneLoadError)
+                                .font(.callout)
+                                .foregroundStyle(.red)
+                                .textSelection(.enabled)
+                            Button("重试") {
+                                sceneStore.loadScenes()
+                            }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
                         }
-                        try persistAppScenes(updated)
                     }
-                )
-            } else if sceneType == .dnsControl, let draftBinding = Binding($dnsSceneDraft) {
-                DNSSceneConfigSheet(
-                    draft: draftBinding,
-                    onCancel: {
-                        dnsSceneDraft = nil
-                        windowCoordinator.resetContentSize()
-                    },
-                    onSave: { newScene in
-                        var updated = dnsScenes
-                        if let index = updated.firstIndex(where: { $0.id == newScene.id }) {
-                            updated[index] = newScene
-                        } else {
-                            updated.append(newScene)
-                        }
-                        try persistDNSScenes(updated)
-                    }
-                )
-            } else {
-                overview
+                } else {
+                    sceneSection
+                }
             }
+            .padding(14)
         }
         .onAppear {
-            if !isShowingEditor {
-                windowCoordinator.resetContentSize()
-            }
-            loadScenes()
+            windowCoordinator.resetContentSize()
             refreshCurrentDNS()
         }
         .alert("Helper 未安装", isPresented: $showHelperNotInstalledAlert) {
             Button("前往设置") {
-                windowCoordinator.selectedTab = 4
+                windowCoordinator.hideMainWindow()
+                StandaloneWindowManager.shared.openSettings(category: .system)
             }
             Button("取消", role: .cancel) { }
         } message: {
@@ -141,94 +104,48 @@ struct NetworkMonitorView: View {
         }
     }
 
-    private var overview: some View {
-        KairosScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                currentNetworkGroupBox
+    private var sceneSectionTitle: LocalizedStringKey {
+        sceneType == .appControl ? "应用控制" : "DNS 控制"
+    }
 
-                if let activeSceneLoadError {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(activeSceneLoadError).foregroundStyle(.red).textSelection(.enabled)
-                        Button("重试", action: loadScenes)
-                    }
+    private var currentNetworkSection: some View {
+        PanelSection("当前网络") {
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                PanelKeyValueRow(label: "网络名称", value: currentNetworkName)
+                PanelKeyValueRow(label: "网关 IP", value: networkMonitor.currentRouterIP, usesMonospacedDigits: true)
+                if sceneType == .appControl {
+                    PanelKeyValueRow(label: "网关 MAC", value: networkMonitor.currentRouterMAC, usesMonospacedDigits: true)
                 } else {
-                    sceneList
+                    PanelKeyValueRow(label: "DNS", value: currentDNSDescription, usesMonospacedDigits: true)
                 }
             }
-            .padding(DesignSystem.Spacing.standard)
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            PopoverNavigationBar {
-                Button("添加", systemImage: "plus") {
-                    if sceneType == .appControl {
-                        appSceneDraft = AppSceneEditorDraft()
-                    } else {
-                        dnsSceneDraft = DNSSceneEditorDraft()
-                    }
+    }
+
+    private var sceneSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(sceneSectionTitle)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+
+                Spacer(minLength: 0)
+
+                Button {
+                    openEditor(for: nil)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(width: 22, height: 22)
                 }
-                .labelStyle(.iconOnly)
-                .help("添加")
+                .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
+                .controlSize(.mini)
+                .accessibilityLabel(Text("添加"))
+                .help("添加")
                 .disabled(activeSceneLoadError != nil)
             }
-        }
-    }
 
-    // MARK: - GroupBox 1: 网络概要
-
-    /// 当前网络信息卡片
-    private var currentNetworkGroupBox: some View {
-        OverviewCard {
-            HStack(alignment: .top, spacing: 12) {
-                networkMetric(title: "网络名称", value: currentNetworkName, symbol: "network")
-                Divider().padding(.vertical, 4)
-                networkMetric(title: "网关 IP", value: networkMonitor.currentRouterIP, symbol: "point.3.connected.trianglepath.dotted")
-                Divider().padding(.vertical, 4)
-                if sceneType == .appControl {
-                    networkMetric(title: "网关 MAC", value: networkMonitor.currentRouterMAC, symbol: "cable.connector")
-                } else {
-                    networkMetric(title: "DNS", value: currentDNSDescription, symbol: "server.rack")
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func networkMetric(title: String, value: String, symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
-                Image(systemName: symbol)
-                    .accessibilityHidden(true)
-                Text(L10n.string(title))
-            }
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
-            Text(value)
-                .font(.system(size: 13, weight: .medium))
-                .lineLimit(2)
-                .truncationMode(.middle)
-                .textSelection(.enabled)
-                .help(value)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var currentNetworkName: String {
-        guard !networkMonitor.activeNetworks.isEmpty else { return "-" }
-        return networkMonitor.activeNetworks.map(\.displayName).joined(separator: " · ")
-    }
-
-    private var currentDNSDescription: String {
-        let servers = [dnsManager.currentPrimaryDNS, dnsManager.currentSecondaryDNS]
-            .filter { $0 != "-" }
-        return servers.isEmpty ? "-" : servers.joined(separator: " · ")
-    }
-
-    // MARK: - 场景列表
-
-    /// 场景列表（根据选择显示不同类型）
-    private var sceneList: some View {
-        Group {
             if sceneType == .appControl {
                 appSceneList
             } else {
@@ -237,28 +154,29 @@ struct NetworkMonitorView: View {
         }
     }
 
-    /// 应用控制场景列表
     private var appSceneList: some View {
         Group {
-            if appScenes.isEmpty {
+            if sceneStore.appScenes.isEmpty {
                 Text("暂无配置的场景")
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 20)
+                    .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
             } else {
-                LazyVGrid(columns: sceneGridColumns, spacing: 12) {
-                    ForEach(appScenes) { scene in
+                VStack(spacing: 8) {
+                    ForEach(sceneStore.appScenes) { scene in
                         SceneCard(
                             scene: Binding(get: { scene }, set: { updatedScene in
-                                let updated = appScenes.map { $0.id == updatedScene.id ? updatedScene : $0 }
-                                saveWithFeedback { try persistAppScenes(updated) }
+                                saveWithFeedback { try sceneStore.updateAppScene(updatedScene) }
                             }),
                             isMatched: scene.isEnabled && networkMonitor.matchedScenes.contains { $0.id == scene.id },
                             onEdit: {
-                                appSceneDraft = AppSceneEditorDraft(scene: scene)
+                                windowCoordinator.hideMainWindow()
+                                StandaloneWindowManager.shared.openAppSceneEditor(draft: AppSceneEditorDraft(scene: scene))
                             },
                             onDelete: {
-                                saveWithFeedback { try persistAppScenes(appScenes.filter { $0.id != scene.id }) }
+                                saveWithFeedback { try sceneStore.deleteAppScene(id: scene.id) }
                             }
                         )
                     }
@@ -267,31 +185,32 @@ struct NetworkMonitorView: View {
         }
     }
 
-    /// DNS控制场景列表
     private var dnsSceneList: some View {
         Group {
-            if dnsScenes.isEmpty {
+            if sceneStore.dnsScenes.isEmpty {
                 Text("暂无配置的场景")
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 20)
+                    .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
             } else {
-                LazyVGrid(columns: sceneGridColumns, spacing: 12) {
-                    ForEach(dnsScenes) { scene in
+                VStack(spacing: 8) {
+                    ForEach(sceneStore.dnsScenes) { scene in
                         let isMatched = scene.isEnabled && networkMonitor.currentMatchedDNSScene?.id == scene.id
                         DNSSceneCard(
                             scene: Binding(get: { scene }, set: { updatedScene in
-                                let updated = dnsScenes.map { $0.id == updatedScene.id ? updatedScene : $0 }
-                                saveWithFeedback { try persistDNSScenes(updated) }
+                                saveWithFeedback { try sceneStore.updateDNSScene(updatedScene) }
                             }),
                             isMatched: isMatched,
                             isShadowed: isShadowedDNSScene(scene),
                             applicationStatus: isMatched ? networkMonitor.dnsApplicationStatus : .idle,
                             onEdit: {
-                                dnsSceneDraft = DNSSceneEditorDraft(scene: scene)
+                                windowCoordinator.hideMainWindow()
+                                StandaloneWindowManager.shared.openDNSSceneEditor(draft: DNSSceneEditorDraft(scene: scene))
                             },
                             onDelete: {
-                                saveWithFeedback { try persistDNSScenes(dnsScenes.filter { $0.id != scene.id }) }
+                                saveWithFeedback { try sceneStore.deleteDNSScene(id: scene.id) }
                             },
                             onRetry: {
                                 networkMonitor.retryCurrentDNSScene()
@@ -306,15 +225,29 @@ struct NetworkMonitorView: View {
         }
     }
 
-    // MARK: - Helper Methods
+    private func openEditor(for _: Void?) {
+        windowCoordinator.hideMainWindow()
+        if sceneType == .appControl {
+            StandaloneWindowManager.shared.openAppSceneEditor(draft: AppSceneEditorDraft())
+        } else {
+            StandaloneWindowManager.shared.openDNSSceneEditor(draft: DNSSceneEditorDraft())
+        }
+    }
 
-    private var sceneGridColumns: [GridItem] {
-        [GridItem(.flexible())]
+    private var currentNetworkName: String {
+        guard !networkMonitor.activeNetworks.isEmpty else { return "-" }
+        return networkMonitor.activeNetworks.map(\.displayName).joined(separator: " · ")
+    }
+
+    private var currentDNSDescription: String {
+        let servers = [dnsManager.currentPrimaryDNS, dnsManager.currentSecondaryDNS]
+            .filter { $0 != "-" }
+        return servers.isEmpty ? "-" : servers.joined(separator: " · ")
     }
 
     private func isShadowedDNSScene(_ scene: DNSScene) -> Bool {
         guard scene.isEnabled else { return false }
-        guard let firstMatch = dnsScenes.first(where: { candidate in
+        guard let firstMatch = sceneStore.dnsScenes.first(where: { candidate in
             candidate.isEnabled &&
                 candidate.routerIP == scene.routerIP &&
                 candidate.routerMAC.caseInsensitiveCompare(scene.routerMAC) == .orderedSame
@@ -324,53 +257,10 @@ struct NetworkMonitorView: View {
         return firstMatch.id != scene.id
     }
 
-    /// Load each scene store independently so corruption in one list does not block the other.
-    private func loadScenes() {
-        var loadedApps = appScenes
-        var loadedDNS = dnsScenes
-
-        do {
-            loadedApps = try SceneStorage.loadScenes()
-            appScenes = loadedApps
-            appSceneLoadError = nil
-        } catch {
-            appSceneLoadError = error.localizedDescription
-        }
-
-        do {
-            loadedDNS = try DNSSceneStorage.shared.loadScenes()
-            dnsScenes = loadedDNS
-            dnsSceneLoadError = nil
-        } catch {
-            dnsSceneLoadError = error.localizedDescription
-        }
-
-        networkMonitor.startMonitoring(scenes: loadedApps, dnsScenes: loadedDNS)
-        if appSceneLoadError == nil {
-            networkMonitor.updateScenes(loadedApps)
-        }
-        if dnsSceneLoadError == nil {
-            networkMonitor.updateDNSScenes(loadedDNS)
-        }
-    }
-
-    private func persistAppScenes(_ updated: [NetworkScene]) throws {
-        try SceneStorage.saveScenes(updated)
-        appScenes = updated
-        networkMonitor.updateScenes(updated)
-    }
-
-    private func persistDNSScenes(_ updated: [DNSScene]) throws {
-        try DNSSceneStorage.shared.saveScenes(updated)
-        dnsScenes = updated
-        networkMonitor.updateDNSScenes(updated)
-    }
-
     private func saveWithFeedback(_ save: () throws -> Void) {
         do { try save() } catch { Toast.error(error.localizedDescription) }
     }
 
-    /// 刷新当前DNS配置
     private func refreshCurrentDNS() {
         guard let firstNetwork = networkMonitor.activeNetworks.first else {
             return
