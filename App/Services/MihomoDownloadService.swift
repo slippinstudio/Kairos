@@ -66,10 +66,43 @@ nonisolated final class MihomoDownloadService: Sendable {
         }
     }
 
+    private struct GitHubAPIErrorBody: Decodable {
+        let message: String?
+    }
+
+    /// In-memory ETag cache so unchanged release checks return 304 without consuming GitHub's rate limit.
+    nonisolated final class ReleaseCache: @unchecked Sendable {
+        struct Entry: Sendable {
+            let etag: String
+            let releases: [GitHubRelease]
+        }
+
+        private let lock = NSLock()
+        private var entries: [String: Entry] = [:]
+
+        func entry(owner: String, repo: String) -> Entry? {
+            let key = Self.cacheKey(owner: owner, repo: repo)
+            return lock.withLock { entries[key] }
+        }
+
+        func store(etag: String, releases: [GitHubRelease], owner: String, repo: String) {
+            let key = Self.cacheKey(owner: owner, repo: repo)
+            lock.withLock {
+                entries[key] = Entry(etag: etag, releases: releases)
+            }
+        }
+
+        private static func cacheKey(owner: String, repo: String) -> String {
+            "\(owner.lowercased())/\(repo.lowercased())"
+        }
+    }
+
     // MARK: - Properties
 
     /// GitHub API URL 前缀
     private let githubAPIBase = "https://api.github.com/repos"
+
+    private let releaseCache = ReleaseCache()
 
     /// 最大重试次数
     private let maxRetryCount = 3
@@ -151,9 +184,15 @@ nonisolated final class MihomoDownloadService: Sendable {
 
         AppLogger.debug("请求 GitHub API: \(apiURL)")
 
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.setValue("application/vnd.github.v3+json", forHTTPHeaderField: "Accept")
+        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         request.setValue("Kairos/1.0", forHTTPHeaderField: "User-Agent")
+
+        let cached = releaseCache.entry(owner: owner, repo: repo)
+        if let cached {
+            request.setValue(cached.etag, forHTTPHeaderField: "If-None-Match")
+        }
 
         let (data, response) = try await URLSession.shared.data(for: request, delegate: MihomoDownloadProgressDelegate { _ in })
 
@@ -161,11 +200,23 @@ nonisolated final class MihomoDownloadService: Sendable {
             throw MihomoDownloadError.networkError(L10n.string("无效的响应"))
         }
 
+        if httpResponse.statusCode == 304, let cached {
+            AppLogger.debug("GitHub API 返回 304 Not Modified，使用缓存的 Release 列表")
+            guard let prerelease = cached.releases.first(where: { $0.prerelease }) else {
+                throw MihomoDownloadError.noPrerelease
+            }
+            return prerelease
+        }
+
         guard httpResponse.statusCode == 200 else {
-            throw MihomoDownloadError.networkError("HTTP \(httpResponse.statusCode)")
+            throw Self.releasesAPIError(response: httpResponse, data: data)
         }
 
         let releases = try JSONDecoder().decode([GitHubRelease].self, from: data)
+        if let etag = httpResponse.value(forHTTPHeaderField: "ETag")?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !etag.isEmpty {
+            releaseCache.store(etag: etag, releases: releases, owner: owner, repo: repo)
+        }
 
         // 查找最新的预发布版本
         guard let prerelease = releases.first(where: { $0.prerelease }) else {
@@ -173,6 +224,72 @@ nonisolated final class MihomoDownloadService: Sendable {
         }
 
         return prerelease
+    }
+
+    static func releasesAPIError(response: HTTPURLResponse, data: Data, now: Date = Date()) -> MihomoDownloadError {
+        let remaining = response.value(forHTTPHeaderField: "X-RateLimit-Remaining")?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let reset = response.value(forHTTPHeaderField: "X-RateLimit-Reset")?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let retryAfter = response.value(forHTTPHeaderField: "Retry-After")?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let rawMessage = (try? JSONDecoder().decode(GitHubAPIErrorBody.self, from: data))?.message?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let message: String? = rawMessage.flatMap { value in
+            guard !value.isEmpty else { return nil }
+            return value.count > 160 ? String(value.prefix(160)) : value
+        }
+
+        AppLogger.warning(
+            "GitHub Releases API 请求失败: status=\(response.statusCode), remaining=\(remaining ?? "nil"), reset=\(reset ?? "nil"), retryAfter=\(retryAfter ?? "nil"), message=\(message ?? "nil")"
+        )
+
+        if response.statusCode == 403 || response.statusCode == 429 {
+            if remaining == "0" {
+                if let reset, let timestamp = TimeInterval(reset), timestamp.isFinite, timestamp > 0 {
+                    let resetDate = Date(timeIntervalSince1970: timestamp)
+                    if resetDate > now {
+                        return .networkError(L10n.format(
+                            "GitHub API 请求频率受限，请在 %@ 后重试或切换网络节点",
+                            resetDate.formatted(date: .abbreviated, time: .standard)
+                        ))
+                    }
+                }
+                return .networkError(L10n.string("GitHub API 请求频率受限，请稍后重试或切换网络节点"))
+            }
+
+            let isRateLimited = response.statusCode == 429
+                || (retryAfter.map { !$0.isEmpty } ?? false)
+                || (message?.localizedCaseInsensitiveContains("rate limit") ?? false)
+            if isRateLimited {
+                if let retryAfter, let retryDate = parseRetryAfterDate(retryAfter, from: now), retryDate > now {
+                    return .networkError(L10n.format(
+                        "GitHub API 请求频率受限，请在 %@ 后重试或切换网络节点",
+                        retryDate.formatted(date: .abbreviated, time: .standard)
+                    ))
+                }
+                return .networkError(L10n.string("GitHub API 请求频率受限，请稍后重试或切换网络节点"))
+            }
+
+            if response.statusCode == 403, let message {
+                return .networkError("HTTP 403 (\(message))")
+            }
+        }
+
+        return .networkError("HTTP \(response.statusCode)")
+    }
+
+    private static func parseRetryAfterDate(_ value: String, from currentDate: Date) -> Date? {
+        if !value.isEmpty, value.utf8.allSatisfy({ (48...57).contains($0) }),
+           let seconds = TimeInterval(value), seconds.isFinite {
+            return currentDate.addingTimeInterval(seconds)
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        return formatter.date(from: value)
     }
 
     /// 查找匹配的 asset

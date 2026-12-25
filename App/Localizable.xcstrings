@@ -415,6 +415,52 @@
         }
       }
     },
+    "GitHub API 请求频率受限，请在 %@ 后重试或切换网络节点": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub API rate limit reached. Try again after %@ or switch network nodes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub API 请求频率受限，请在 %@ 后重试或切换网络节点"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub API 請求頻率受限，請在 %@ 後重試或切換網路節點"
+          }
+        }
+      }
+    },
+    "GitHub API 请求频率受限，请稍后重试或切换网络节点": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub API rate limit reached. Try again later or switch network nodes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub API 请求频率受限，请稍后重试或切换网络节点"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub API 請求頻率受限，請稍後重試或切換網路節點"
+          }
+        }
+      }
+    },
     "所有 IP 质量数据源均请求失败，请检查网络或数据源配置后重试。": {
       "extractionState": "manual",
       "localizations": {

@@ -23,6 +23,8 @@ const translations = [
   ["导入失败：%@；恢复原配置也失败：%@", "Import failed: %@; restoring the previous settings also failed: %@", "导入失败：%@；恢复原配置也失败：%@", "匯入失敗：%@；還原原設定也失敗：%@"],
   ["ipapi.is 请求额度已受限，请在 %@ 后重试。", "ipapi.is request quota reached. Try again after %@.", "ipapi.is 请求额度已受限，请在 %@ 后重试。", "ipapi.is 請求額度已受限，請在 %@ 後重試。"],
   ["ipapi.is 返回 HTTP 429，但 Retry-After 缺失或无效。请在 10 分钟后重试。", "ipapi.is returned HTTP 429 without a valid Retry-After header. Try again in 10 minutes.", "ipapi.is 返回 HTTP 429，但 Retry-After 缺失或无效。请在 10 分钟后重试。", "ipapi.is 回傳 HTTP 429，但 Retry-After 缺少或無效。請在 10 分鐘後重試。"],
+  ["GitHub API 请求频率受限，请在 %@ 后重试或切换网络节点", "GitHub API rate limit reached. Try again after %@ or switch network nodes.", "GitHub API 请求频率受限，请在 %@ 后重试或切换网络节点", "GitHub API 請求頻率受限，請在 %@ 後重試或切換網路節點"],
+  ["GitHub API 请求频率受限，请稍后重试或切换网络节点", "GitHub API rate limit reached. Try again later or switch network nodes.", "GitHub API 请求频率受限，请稍后重试或切换网络节点", "GitHub API 請求頻率受限，請稍後重試或切換網路節點"],
   ['所有 IP 质量数据源均请求失败，请检查网络或数据源配置后重试。', 'All IP quality data sources failed. Check your network or data source settings and try again.', '所有 IP 质量数据源均请求失败，请检查网络或数据源配置后重试。', '所有 IP 品質資料來源均請求失敗，請檢查網路或資料來源設定後重試。'],
   ['未获取评分', 'Score Unavailable', '未获取评分', '未取得評分'],
   ['无有效结果', 'No Valid Results', '无有效结果', '無有效結果'],
