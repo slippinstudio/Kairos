@@ -1,6 +1,6 @@
 //
 //  RouterInfoService.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2026/01/04.
 //
@@ -17,7 +17,7 @@ nonisolated final class RouterInfoService: Sendable {
     }
 
     func getRouterIP() -> String? {
-        guard let store = SCDynamicStoreCreate(nil, "Kairos" as CFString, nil, nil) else {
+        guard let store = SCDynamicStoreCreate(nil, "Inlet" as CFString, nil, nil) else {
             AppLogger.error("❌ 无法创建 SCDynamicStore")
             return nil
         }
@@ -26,10 +26,10 @@ nonisolated final class RouterInfoService: Sendable {
     }
 
     func getAllActiveNetworks() -> [NetworkInfo] {
-        guard let preferences = SCPreferencesCreate(nil, "Kairos" as CFString, nil),
+        guard let preferences = SCPreferencesCreate(nil, "Inlet" as CFString, nil),
               let location = SCNetworkSetCopyCurrent(preferences),
               let services = SCNetworkSetCopyServices(location) as? [SCNetworkService],
-              let store = SCDynamicStoreCreate(nil, "Kairos" as CFString, nil, nil) else {
+              let store = SCDynamicStoreCreate(nil, "Inlet" as CFString, nil, nil) else {
             AppLogger.error(L10n.string("无法获取网络服务"))
             return []
         }

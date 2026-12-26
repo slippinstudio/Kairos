@@ -10,7 +10,7 @@ struct NetworkToolsView: View {
     @State private var showDeepCleanConfirmation = false
 
     var body: some View {
-        KairosScrollView {
+        InletScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 maintenanceSection
                 mihomoSection

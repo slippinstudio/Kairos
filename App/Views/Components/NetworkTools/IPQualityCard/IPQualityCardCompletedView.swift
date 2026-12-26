@@ -1,6 +1,6 @@
 //
 //  IPQualityCardCompletedView.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2026/01/07.
 //

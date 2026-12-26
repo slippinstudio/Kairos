@@ -27,7 +27,7 @@ struct SceneFileStorage<Scene: ValidatableScene> {
 
     static func applicationStorage(filename: String, legacyKey: String) throws -> Self {
         let directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
-            .appendingPathComponent("Kairos", isDirectory: true)
+            .appendingPathComponent("Inlet", isDirectory: true)
         return Self(url: directory.appendingPathComponent(filename), legacyKey: legacyKey, defaults: .standard)
     }
 

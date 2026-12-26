@@ -51,7 +51,7 @@ nonisolated enum SystemDNSResolver {
     }
 
     private final class AddressQuery: @unchecked Sendable {
-        private let queue = DispatchQueue(label: "Kairos.SystemDNSResolver")
+        private let queue = DispatchQueue(label: "Inlet.SystemDNSResolver")
         private let queueKey = DispatchSpecificKey<Bool>()
         private let hostname: String
         private let addressProtocol: DNSServiceProtocol

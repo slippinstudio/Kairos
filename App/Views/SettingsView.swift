@@ -1,6 +1,6 @@
 //
 //  SettingsView.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2025/12/25.
 //
@@ -26,7 +26,7 @@ struct SettingsView: View {
     @State private var includeAPIKeysInExport = false
     @State private var showExportUnsavedChangesAlert = false
     @State private var showImportConfirmAlert = false
-    @State private var importedData: KairosExportData?
+    @State private var importedData: InletExportData?
     @State private var showLanguageRestartAlert = false
 
     private var showsSaveBar: Bool {
@@ -134,7 +134,7 @@ struct SettingsView: View {
     }
 
     private func scrollContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        KairosScrollView {
+        InletScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 content()
             }
@@ -186,7 +186,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("登录时自动启动")
                                 .font(.body)
-                            Text("登录系统后自动运行 Kairos")
+                            Text("登录系统后自动运行 Inlet")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -599,7 +599,7 @@ struct SettingsView: View {
         }
     }
 
-    private func applyImportedData(_ data: KairosExportData) {
+    private func applyImportedData(_ data: InletExportData) {
         defer { importedData = nil }
         let warning: String?
         let normalized: (apps: [NetworkScene], dns: [DNSScene])
@@ -802,7 +802,7 @@ private struct ClearableSettingsField: View {
             }
         }
         .padding(.trailing, DesignSystem.Input.actionHeight)
-        .kairosTextField()
+        .inletTextField()
         .overlay(alignment: .trailing) {
             if !text.isEmpty {
                 Button {

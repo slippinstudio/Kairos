@@ -27,7 +27,7 @@ enum L10n {
 @MainActor
 struct IPDataSourceAggregationTests {
     static func main() throws {
-        let suite = "Kairos.IPAggregationTests.\(UUID().uuidString)"
+        let suite = "Inlet.IPAggregationTests.\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suite) else { fatalError("Missing test defaults") }
         defer { defaults.removePersistentDomain(forName: suite) }
         let service = IPDataSourceService()

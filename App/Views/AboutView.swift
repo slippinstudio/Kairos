@@ -1,6 +1,6 @@
 //
 //  AboutView.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2026/03/09.
 //
@@ -36,7 +36,7 @@ struct AboutView: View {
                 }
             }
 
-            Text("Kairos")
+            Text("Inlet")
                 .font(.system(size: 30, weight: .bold))
 
             Text(appVersion)

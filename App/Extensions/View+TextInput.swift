@@ -1,12 +1,12 @@
 import SwiftUI
 
 extension View {
-    func kairosTextField(isInvalid: Bool = false) -> some View {
-        modifier(KairosTextFieldModifier(isInvalid: isInvalid))
+    func inletTextField(isInvalid: Bool = false) -> some View {
+        modifier(InletTextFieldModifier(isInvalid: isInvalid))
     }
 }
 
-private struct KairosTextFieldModifier: ViewModifier {
+private struct InletTextFieldModifier: ViewModifier {
     let isInvalid: Bool
     @FocusState private var isFocused: Bool
 

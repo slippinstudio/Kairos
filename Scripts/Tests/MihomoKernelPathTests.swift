@@ -14,7 +14,7 @@ struct MihomoKernelPathTests {
     static func main() async throws {
         let manager = FileManager.default
         let directory = manager.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Caches/Kairos-KernelPathTests-\(UUID().uuidString)")
+            .appendingPathComponent("Library/Caches/Inlet-KernelPathTests-\(UUID().uuidString)")
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? manager.removeItem(at: directory) }
 

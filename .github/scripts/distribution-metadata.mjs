@@ -8,9 +8,9 @@ const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
 function caskToken(version) {
   switch (version.channel) {
-  case 'stable': return 'kairos';
-  case 'beta': return 'kairos@beta';
-  case 'alpha': return 'kairos@alpha';
+  case 'stable': return 'inlet';
+  case 'beta': return 'inlet@beta';
+  case 'alpha': return 'inlet@alpha';
   default: throw new Error(`Unsupported Homebrew channel: ${version.channel}.`);
   }
 }
@@ -25,16 +25,16 @@ export function renderCask(versionValue, sha256) {
   version "${version.value}"
   sha256 "${sha256}"
 
-  url "https://github.com/slippinstudio/Kairos/releases/download/v#{version}/Kairos-#{version}.dmg"
-  name "Kairos"
+  url "https://github.com/slippinstudio/Inlet/releases/download/v#{version}/Inlet-#{version}.dmg"
+  name "Inlet"
   desc "Menu-bar utility for network automation and DNS tools"
-  homepage "https://github.com/slippinstudio/Kairos"
+  homepage "https://github.com/slippinstudio/Inlet"
 
   auto_updates true
   depends_on arch: :arm64
   depends_on macos: :tahoe
 
-  app "Kairos.app"
+  app "Inlet.app"
 end
 `;
 }

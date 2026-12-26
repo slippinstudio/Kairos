@@ -21,7 +21,7 @@ private final class NotificationCount: @unchecked Sendable {
 struct MihomoTerminationWaitStateTests {
     static func main() async throws {
         let center = NotificationCenter()
-        let name = Notification.Name("Kairos.TerminationWaitStateTests")
+        let name = Notification.Name("Inlet.TerminationWaitStateTests")
 
         // A pre-cancelled task runs onCancel before its operation installs a continuation.
         let preCancelled = MihomoTerminationWaitState(notificationCenter: center)

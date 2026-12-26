@@ -8,7 +8,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Kairos"
+            "value" : "Inlet"
           }
         }
       }
@@ -19,19 +19,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kairos controls other apps only when applying an app-control network scene."
+            "value" : "Inlet controls other apps only when applying an app-control network scene."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kairos 仅在应用控制网络场景生效时控制其他应用。"
+            "value" : "Inlet 仅在应用控制网络场景生效时控制其他应用。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kairos 僅在 App 控制網路場景生效時控制其他 App。"
+            "value" : "Inlet 僅在 App 控制網路場景生效時控制其他 App。"
           }
         }
       }

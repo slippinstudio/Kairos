@@ -3,12 +3,12 @@
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>studio.slippindylan.BrewKit.Kairos.helper</string>
+	<string>studio.slippindylan.Inlet.helper</string>
 	<key>BundleProgram</key>
-	<string>Contents/Resources/studio.slippindylan.BrewKit.Kairos.helper</string>
+	<string>Contents/Resources/studio.slippindylan.Inlet.helper</string>
 	<key>MachServices</key>
 	<dict>
-		<key>studio.slippindylan.BrewKit.Kairos.helper</key>
+		<key>studio.slippindylan.Inlet.helper</key>
 		<true/>
 	</dict>
 </dict>

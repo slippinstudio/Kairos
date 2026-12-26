@@ -1,6 +1,6 @@
 //
 //  main.swift
-//  KairosHelper
+//  InletHelper
 //
 //  Created by SlippinDylan on 2025/12/26.
 //
@@ -16,7 +16,7 @@ import SystemConfiguration
 /// ## 设计说明
 /// - 作为 launchd MachService 运行，接收主应用的 XPC 连接
 /// - 使用 `disableSuddenTermination()` 防止系统在操作过程中强制终止
-/// - 仅接受满足 Kairos App 签名要求的 XPC 客户端
+/// - 仅接受满足 Inlet App 签名要求的 XPC 客户端
 /// - 保持运行并等待 launchd Mach service 连接
 class HelperToolMain: NSObject {
     private var listener: NSXPCListener?
@@ -26,7 +26,7 @@ class HelperToolMain: NSObject {
 
     func run() {
         guard let appCodeSigningRequirement = Self.peerCodeSigningRequirement(
-            identifier: "studio.slippindylan.BrewKit.Kairos"
+            identifier: "studio.slippindylan.Inlet"
         ) else {
             NSLog("Unable to determine the Helper signing team; refusing to accept XPC connections")
             exit(EXIT_FAILURE)
@@ -36,7 +36,7 @@ class HelperToolMain: NSObject {
         ProcessInfo.processInfo.disableSuddenTermination()
 
         // 创建 XPC Listener
-        listener = NSXPCListener(machServiceName: "studio.slippindylan.BrewKit.Kairos.helper")
+        listener = NSXPCListener(machServiceName: "studio.slippindylan.Inlet.helper")
         listener?.setConnectionCodeSigningRequirement(appCodeSigningRequirement)
         listener?.delegate = self
 
@@ -102,7 +102,7 @@ extension HelperToolMain: NSXPCListenerDelegate {
 class DNSHelper: NSObject, DNSHelperProtocol {
     private let version = DNSHelper.versionString(for: "CFBundleShortVersionString")
     private let buildVersion = DNSHelper.versionString(for: "CFBundleVersion")
-    private let dnsWrites = DispatchQueue(label: "studio.slippindylan.KairosHelper.dnsWrites")
+    private let dnsWrites = DispatchQueue(label: "studio.slippindylan.InletHelper.dnsWrites")
 
     func setDNS(interface: String, primaryDNS: String, secondaryDNS: String?, reply: @escaping (Bool, String?) -> Void) {
         guard isValidIPAddress(primaryDNS) else {
@@ -162,7 +162,7 @@ class DNSHelper: NSObject, DNSHelperProtocol {
     }
 
     private func preferences() throws -> SCPreferences {
-        guard let prefs = SCPreferencesCreate(nil, "KairosHelper" as CFString, nil) else {
+        guard let prefs = SCPreferencesCreate(nil, "InletHelper" as CFString, nil) else {
             throw systemConfigurationError("SCPreferencesCreate")
         }
         return prefs
@@ -202,7 +202,7 @@ class DNSHelper: NSObject, DNSHelperProtocol {
             guard let id = SCNetworkServiceGetServiceID(service) else {
                 throw systemConfigurationError("SCNetworkServiceGetServiceID")
             }
-            guard let store = SCDynamicStoreCreate(nil, "KairosHelper" as CFString, nil, nil) else {
+            guard let store = SCDynamicStoreCreate(nil, "InletHelper" as CFString, nil, nil) else {
                 throw systemConfigurationError("SCDynamicStoreCreate")
             }
             let key = SCDynamicStoreKeyCreateNetworkServiceEntity(nil, kSCDynamicStoreDomainState, id, kSCEntNetDNS)

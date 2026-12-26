@@ -13,10 +13,10 @@ struct ScenePersistenceTests {
     static var checks = 0
 
     static func main() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Kairos-ScenePersistence-\(UUID().uuidString)")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Inlet-ScenePersistence-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let suite = "Kairos-ScenePersistence-\(UUID().uuidString)"
+        let suite = "Inlet-ScenePersistence-\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suite) else { fatalError("Missing isolated preferences") }
         defer { defaults.removePersistentDomain(forName: suite) }
         let appURL = directory.appendingPathComponent("scenes.json")
@@ -51,7 +51,7 @@ struct ScenePersistenceTests {
         expectThrows("IO read errors are surfaced") { _ = try directoryStorage.load() }
 
         let manager = APIKeyManager(userDefaults: defaults)
-        let data = KairosExportData(appControlScenes: [scene], dnsControlScenes: [dnsScene], apiKeys: APIKeyExportData(from: manager), mihomoConfig: .default)
+        let data = InletExportData(appControlScenes: [scene], dnsControlScenes: [dnsScene], apiKeys: APIKeyExportData(from: manager), mihomoConfig: .default)
         var brokenDNS = dnsStorage
         brokenDNS.writeData = { _, _ in throw Failure.injected }
         let transaction = SettingsImportService(appStorage: appStorage, dnsStorage: brokenDNS)
@@ -87,8 +87,8 @@ struct ScenePersistenceTests {
         let encoded = try encoder.encode(data)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        func decoded(_ object: [String: Any]) throws -> KairosExportData {
-            try decoder.decode(KairosExportData.self, from: JSONSerialization.data(withJSONObject: object))
+        func decoded(_ object: [String: Any]) throws -> InletExportData {
+            try decoder.decode(InletExportData.self, from: JSONSerialization.data(withJSONObject: object))
         }
         guard let object = try JSONSerialization.jsonObject(with: encoded) as? [String: Any] else { fatalError("Expected export object") }
         expect(try decoded(object).version == 2, "complete v2 round-trips")
@@ -128,10 +128,10 @@ struct ScenePersistenceTests {
         let originalApps = try appStorage.snapshot()
         let originalDNS = try dnsStorage.snapshot()
         func invalidScenes(apps: [NetworkScene] = [scene], dns: [DNSScene] = [dnsScene], field: String) throws {
-            let candidate = KairosExportData(appControlScenes: apps, dnsControlScenes: dns,
+            let candidate = InletExportData(appControlScenes: apps, dnsControlScenes: dns,
                 apiKeys: APIKeyExportData(from: manager), mihomoConfig: .default)
             do {
-                _ = try decoder.decode(KairosExportData.self, from: encoder.encode(candidate))
+                _ = try decoder.decode(InletExportData.self, from: encoder.encode(candidate))
                 fatalError("Invalid scene JSON must fail decoding")
             } catch SettingsFileValidationError.invalidSceneField(let actualField) {
                 expect(actualField == field, "decode errors name the exact scene and field")
@@ -197,7 +197,7 @@ struct ScenePersistenceTests {
         var validIPv6DNS = dnsScene
         validIPv6DNS.primaryDNS = "2606:4700:4700::1111"
         validIPv6DNS.secondaryDNS = "2001:4860:4860::8888"
-        _ = try KairosExportData(appControlScenes: [scene], dnsControlScenes: [validIPv6DNS],
+        _ = try InletExportData(appControlScenes: [scene], dnsControlScenes: [validIPv6DNS],
             apiKeys: APIKeyExportData(from: manager), mihomoConfig: .default).normalizedScenes()
         let optionalDNS = try SceneValidation.dnsControl(name: dnsScene.name, routerIP: dnsScene.routerIP,
             routerMAC: dnsScene.routerMAC, primaryDNS: dnsScene.primaryDNS, secondaryDNS: "").get()
@@ -207,9 +207,9 @@ struct ScenePersistenceTests {
             var dns = dnsScene
             app.routerMAC = mac
             dns.routerMAC = mac
-            let imported = KairosExportData(appControlScenes: [app], dnsControlScenes: [dns],
+            let imported = InletExportData(appControlScenes: [app], dnsControlScenes: [dns],
                 apiKeys: APIKeyExportData(from: manager), mihomoConfig: .default)
-            let normalized = try decoder.decode(KairosExportData.self, from: encoder.encode(imported))
+            let normalized = try decoder.decode(InletExportData.self, from: encoder.encode(imported))
             expect(normalized.appControlScenes[0].routerMAC == "0A:0B:0C:0D:0E:0F"
                 && normalized.dnsControlScenes[0].routerMAC == "0A:0B:0C:0D:0E:0F",
                 "decoded scenes use the same MAC representation as editor saves")
@@ -228,7 +228,7 @@ struct ScenePersistenceTests {
         manager.ipinfoToken = "fixture-import"
         let importedKeys = APIKeyExportData(from: manager)
         manager.ipinfoToken = previousToken
-        let missingHostImport = KairosExportData(appControlScenes: [scene], dnsControlScenes: [dnsScene],
+        let missingHostImport = InletExportData(appControlScenes: [scene], dnsControlScenes: [dnsScene],
             apiKeys: importedKeys, mihomoConfig: importedConfig)
         let appBefore = try appStorage.snapshot()
         let dnsBefore = try dnsStorage.snapshot()
@@ -237,7 +237,7 @@ struct ScenePersistenceTests {
         for path in ["relative.app", "~/Missing.app", directory.appendingPathComponent("Missing.txt").path, invalidApp.path] {
             var invalidConfig = importedConfig
             invalidConfig.appBundlePath = path
-            let invalidHostImport = KairosExportData(appControlScenes: [], dnsControlScenes: [],
+            let invalidHostImport = InletExportData(appControlScenes: [], dnsControlScenes: [],
                 apiKeys: importedKeys, mihomoConfig: invalidConfig)
             expectThrows("invalid syntax and malformed existing bundles reject import") {
                 _ = try importService.apply(invalidHostImport, configService: configService, apiKeyManager: manager)
@@ -268,7 +268,7 @@ struct ScenePersistenceTests {
         try FileManager.default.createSymbolicLink(at: danglingLink, withDestinationURL: directory.appendingPathComponent("AbsentTarget.app"))
         var danglingConfig = importedConfig
         danglingConfig.appBundlePath = danglingLink.path
-        let danglingImport = KairosExportData(appControlScenes: [scene], dnsControlScenes: [dnsScene],
+        let danglingImport = InletExportData(appControlScenes: [scene], dnsControlScenes: [dnsScene],
             apiKeys: importedKeys, mihomoConfig: danglingConfig)
         let danglingWarning = try importService.apply(danglingImport, configService: configService, apiKeyManager: manager)
         let clearedDangling = try configService.loadConfig()
@@ -282,7 +282,7 @@ struct ScenePersistenceTests {
         ], format: .xml, options: 0)
         try info.write(to: contents.appendingPathComponent("Info.plist"))
         importedConfig.appBundlePath = localApp.path
-        let validHostImport = KairosExportData(appControlScenes: [scene], dnsControlScenes: [dnsScene],
+        let validHostImport = InletExportData(appControlScenes: [scene], dnsControlScenes: [dnsScene],
             apiKeys: APIKeyExportData(from: manager), mihomoConfig: importedConfig)
         expect(try importService.apply(validHostImport, configService: configService, apiKeyManager: manager) == nil,
             "installed host apps import without warnings")
@@ -290,7 +290,7 @@ struct ScenePersistenceTests {
         expect(resolvedConfig.appBundleIdentifier == "example.local-machine" && resolvedConfig.appDisplayName == "Local app",
             "import derives application identity from the local bundle rather than exported metadata")
         importedConfig.appBundlePath = ""
-        let noHostImport = KairosExportData(appControlScenes: [], dnsControlScenes: [],
+        let noHostImport = InletExportData(appControlScenes: [], dnsControlScenes: [],
             apiKeys: APIKeyExportData(from: manager), mihomoConfig: importedConfig)
         expect(try importService.apply(noHostImport, configService: configService, apiKeyManager: manager) == nil,
             "intentionally unlinked configs import without warnings")
@@ -300,7 +300,7 @@ struct ScenePersistenceTests {
 
         manager.ipinfoToken = "kept-existing-token"
         try manager.saveAPIKeys()
-        let noKeysImport = KairosExportData(appControlScenes: [scene], dnsControlScenes: [dnsScene],
+        let noKeysImport = InletExportData(appControlScenes: [scene], dnsControlScenes: [dnsScene],
             apiKeys: .empty, mihomoConfig: .default, includesAPIKeys: false)
         expect(try importService.apply(noKeysImport, configService: configService, apiKeyManager: manager) == nil && !noKeysImport.containsAPIKeys,
             "sanitized exports omit API keys")
@@ -318,7 +318,7 @@ struct ScenePersistenceTests {
         let rollbackKeysData = APIKeyExportData(ipinfoToken: "overwrite-attempt", ipapiKey: "", dbipKey: "", ipwhoisKey: "", abuseipdbKey: "", ip2locationKey: "", ipregistryKey: "")
         var updatedHostConfig = MihomoConfig.default
         updatedHostConfig.appBundlePath = localApp.path
-        let rollbackImport = KairosExportData(appControlScenes: [], dnsControlScenes: [],
+        let rollbackImport = InletExportData(appControlScenes: [], dnsControlScenes: [],
             apiKeys: rollbackKeysData, mihomoConfig: updatedHostConfig, includesAPIKeys: true)
         let appsBeforeKeyFailure = try appStorage.snapshot()
         let dnsBeforeKeyFailure = try dnsStorage.snapshot()

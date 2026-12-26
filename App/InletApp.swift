@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct KairosApp: App {
+struct InletApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {

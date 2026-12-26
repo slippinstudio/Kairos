@@ -4,7 +4,7 @@ import SystemConfiguration
 @main
 struct DNSServiceResolverTests {
     static func main() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Kairos.DNSServiceResolver.\(UUID())")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Inlet.DNSServiceResolver.\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
@@ -31,7 +31,7 @@ struct DNSServiceResolverTests {
             if hasCurrent { fixture["CurrentSet"] = "/Sets/current" }
             let file = directory.appendingPathComponent("\(UUID()).plist")
             try PropertyListSerialization.data(fromPropertyList: fixture, format: .xml, options: 0).write(to: file)
-            guard let preferences = SCPreferencesCreate(nil, "KairosTests" as CFString, file.path as CFString) else {
+            guard let preferences = SCPreferencesCreate(nil, "InletTests" as CFString, file.path as CFString) else {
                 fatalError("Cannot open isolated preferences")
             }
             return preferences

@@ -1,6 +1,6 @@
 //
 //  LogEntry.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2025/12/31.
 //

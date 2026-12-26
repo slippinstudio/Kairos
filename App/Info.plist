@@ -2,20 +2,20 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>KairosUpdateChannel</key>
-	<string>$(KAIROS_UPDATE_CHANNEL)</string>
-	<key>KairosUpdaterEnabled</key>
-	<string>$(KAIROS_UPDATER_ENABLED)</string>
+	<key>InletUpdateChannel</key>
+	<string>$(INLET_UPDATE_CHANNEL)</string>
+	<key>InletUpdaterEnabled</key>
+	<string>$(INLET_UPDATER_ENABLED)</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Kairos 需要控制其他应用程序的启动和退出，以便在切换网络场景时自动管理应用。</string>
+	<string>Inlet 需要控制其他应用程序的启动和退出，以便在切换网络场景时自动管理应用。</string>
 	<key>SUAutomaticallyUpdate</key>
 	<false/>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUFeedURL</key>
-	<string>https://slippinstudio.github.io/homebrew-tap/kairos/appcast.xml</string>
+	<string>https://slippinstudio.github.io/homebrew-tap/inlet/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>98kALzdb5GsBg0TUOrp5XpiKOeQRnfAscsy1A66jbWE=</string>
 	<key>SURequireSignedFeed</key>

@@ -1,6 +1,6 @@
 //
 //  AppLogger.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2025/12/31.
 //
@@ -35,7 +35,7 @@ actor AppLogger {
 
     /// 串行队列（确保日志按顺序写入）
     private let loggingQueue = DispatchQueue(
-        label: "com.kairos.logging",
+        label: "studio.slippindylan.inlet.logging",
         qos: .utility
     )
 

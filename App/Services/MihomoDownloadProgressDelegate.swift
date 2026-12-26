@@ -2,7 +2,7 @@ import Foundation
 
 // A delegate belongs to one download attempt; closing it drains in-flight progress delivery.
 nonisolated final class MihomoDownloadProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    private let deliveryQueue = DispatchQueue(label: "Kairos.MihomoDownloadProgress")
+    private let deliveryQueue = DispatchQueue(label: "Inlet.MihomoDownloadProgress")
     private let queueKey = DispatchSpecificKey<Bool>()
     private let handler: @Sendable (Double?) -> Void
     nonisolated(unsafe) private var isActive = true

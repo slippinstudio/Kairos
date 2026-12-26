@@ -24,9 +24,9 @@ final class StatusBarController: NSObject {
             preconditionFailure("NSStatusItem must provide a status bar button")
         }
 
-        button.image = NSImage(systemSymbolName: "wifi.router", accessibilityDescription: "Kairos")
+        button.image = NSImage(systemSymbolName: "wifi.router", accessibilityDescription: "Inlet")
         button.image?.isTemplate = true
-        button.toolTip = "Kairos"
+        button.toolTip = "Inlet"
         button.target = self
         button.action = #selector(handleStatusItemClick)
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])

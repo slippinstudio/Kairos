@@ -7,12 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Published Kairos tag to synchronize
+        description: Published Inlet tag to synchronize
         required: true
         type: string
 
 concurrency:
-  group: distribution-metadata-kairos
+  group: distribution-metadata-inlet
   cancel-in-progress: false
 
 permissions:
@@ -66,7 +66,7 @@ jobs:
           DMG_NAME: ${{ steps.manifest.outputs.dmg_name }}
         run: |
           set -euo pipefail
-          archive_dir="$RUNNER_TEMP/kairos-updates"
+          archive_dir="$RUNNER_TEMP/inlet-updates"
           mkdir -p "$archive_dir"
           gh release download "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
@@ -104,9 +104,9 @@ jobs:
         run: |
           set -euo pipefail
           : "${SPARKLE_ED_PRIVATE_KEY:?Missing SPARKLE_ED_PRIVATE_KEY secret}"
-          archive_dir="$RUNNER_TEMP/kairos-updates"
+          archive_dir="$RUNNER_TEMP/inlet-updates"
           appcast_path="$archive_dir/appcast.xml"
-          tap_appcast='homebrew-tap/docs/kairos/appcast.xml'
+          tap_appcast='homebrew-tap/docs/inlet/appcast.xml'
           tools_dir="$RUNNER_TEMP/Sparkle-$SPARKLE_VERSION"
           mkdir -p "$(dirname "$tap_appcast")"
           if [[ -f "$tap_appcast" ]]; then
@@ -115,11 +115,11 @@ jobs:
 
           arguments=(
             --ed-key-file -
-            --download-url-prefix "https://github.com/slippinstudio/Kairos/releases/download/$TAG/"
+            --download-url-prefix "https://github.com/slippinstudio/Inlet/releases/download/$TAG/"
             --embed-release-notes
             --maximum-deltas 0
             --maximum-versions 3
-            --link 'https://github.com/slippinstudio/Kairos'
+            --link 'https://github.com/slippinstudio/Inlet'
             -o "$appcast_path"
           )
           case "$VERSION" in
@@ -137,9 +137,9 @@ jobs:
 
           dmg_sha256="$(shasum -a 256 "$archive_dir/$DMG_NAME" | awk '{ print $1 }')"
           case "$VERSION" in
-            *-alpha.*) cask_path='homebrew-tap/Casks/kairos@alpha.rb' ;;
-            *-beta.*) cask_path='homebrew-tap/Casks/kairos@beta.rb' ;;
-            *) cask_path='homebrew-tap/Casks/kairos.rb' ;;
+            *-alpha.*) cask_path='homebrew-tap/Casks/inlet@alpha.rb' ;;
+            *-beta.*) cask_path='homebrew-tap/Casks/inlet@beta.rb' ;;
+            *) cask_path='homebrew-tap/Casks/inlet.rb' ;;
           esac
           existing_cask_path=''
           if [[ -f "$cask_path" ]]; then
@@ -157,15 +157,15 @@ jobs:
           VERSION: ${{ steps.manifest.outputs.version }}
         run: |
           set -euo pipefail
-          appcast='homebrew-tap/docs/kairos/appcast.xml'
+          appcast='homebrew-tap/docs/inlet/appcast.xml'
           xmllint --noout "$appcast"
           grep -Fq "<sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>" "$appcast"
           grep -Fq "$DMG_NAME" "$appcast"
           grep -Fq 'sparkle:edSignature=' "$appcast"
           case "$VERSION" in
-            *-alpha.*) cask='homebrew-tap/Casks/kairos@alpha.rb'; grep -Fq '<sparkle:channel>alpha</sparkle:channel>' "$appcast" ;;
-            *-beta.*) cask='homebrew-tap/Casks/kairos@beta.rb'; grep -Fq '<sparkle:channel>beta</sparkle:channel>' "$appcast" ;;
-            *) cask='homebrew-tap/Casks/kairos.rb' ;;
+            *-alpha.*) cask='homebrew-tap/Casks/inlet@alpha.rb'; grep -Fq '<sparkle:channel>alpha</sparkle:channel>' "$appcast" ;;
+            *-beta.*) cask='homebrew-tap/Casks/inlet@beta.rb'; grep -Fq '<sparkle:channel>beta</sparkle:channel>' "$appcast" ;;
+            *) cask='homebrew-tap/Casks/inlet.rb' ;;
           esac
           ruby -c "$cask"
           brew tap slippinstudio/tap
@@ -185,13 +185,13 @@ jobs:
           set -euo pipefail
           git -C homebrew-tap config user.name 'github-actions[bot]'
           git -C homebrew-tap config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git -C homebrew-tap add Casks docs/kairos/appcast.xml
+          git -C homebrew-tap add Casks docs/inlet/appcast.xml
           if git -C homebrew-tap diff --cached --quiet; then
             echo 'Homebrew tap already contains this distribution metadata.'
             exit 0
           fi
           git -C homebrew-tap diff --cached --check
-          git -C homebrew-tap commit -m "chore: update Kairos to $VERSION"
+          git -C homebrew-tap commit -m "chore: update Inlet to $VERSION"
           for attempt in 1 2 3; do
             if git -C homebrew-tap push origin main; then
               exit 0

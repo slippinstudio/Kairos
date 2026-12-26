@@ -4,7 +4,7 @@ import Foundation
 struct LogFileWriterTests {
     static func main() throws {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Kairos-LogRotation-\(UUID().uuidString)")
+            .appendingPathComponent("Inlet-LogRotation-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
@@ -12,7 +12,7 @@ struct LogFileWriterTests {
         let limit = 128
         let writer = LogFileWriter(
             fileURL: url,
-            queue: DispatchQueue(label: "Kairos.LogRotationTests"),
+            queue: DispatchQueue(label: "Inlet.LogRotationTests"),
             maxFileSize: limit
         )
         let lines = (0..<40).map { "entry-\($0)-abcdefghij\n" }
@@ -31,7 +31,7 @@ struct LogFileWriterTests {
                      "Entries after rotation must be a complete suffix without duplicates or omissions")
 
         let headroomURL = directory.appendingPathComponent("headroom.log")
-        let queue = DispatchQueue(label: "Kairos.LogHeadroomTests")
+        let queue = DispatchQueue(label: "Inlet.LogHeadroomTests")
         let headroomWriter = LogFileWriter(fileURL: headroomURL, queue: queue, maxFileSize: limit)
         let line = "1234567\n"
         for _ in 0...limit / line.utf8.count {
@@ -56,7 +56,7 @@ struct LogFileWriterTests {
         let oversizedURL = directory.appendingPathComponent("oversized.log")
         let oversizedWriter = LogFileWriter(
             fileURL: oversizedURL,
-            queue: DispatchQueue(label: "Kairos.LogOversizedTests"),
+            queue: DispatchQueue(label: "Inlet.LogOversizedTests"),
             maxFileSize: limit
         )
         oversizedWriter.write(String(repeating: "x", count: limit * 2) + "\n", synchronize: true)

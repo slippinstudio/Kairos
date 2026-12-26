@@ -1,19 +1,19 @@
-# Kairos 架构
+# Inlet 架构
 
 本文记录稳定的系统边界和主要数据流。类型成员、具体 UI 布局和外部接口字段以源码为准。
 
 ## 系统概览
 
-Kairos 是 macOS 26+ 的 Apple Silicon 菜单栏应用，由两个进程组成：
+Inlet 是 macOS 26+ 的 Apple Silicon 菜单栏应用，由两个进程组成：
 
-- `Kairos`：SwiftUI/AppKit 主应用，负责 UI、网络监控、场景编排、外部网络请求、用户级文件与设置。
-- `KairosHelper`：通过 `SMAppService` 注册的 LaunchDaemon，以 Mach service 提供范围固定的特权 DNS 和维护操作。
+- `Inlet`：SwiftUI/AppKit 主应用，负责 UI、网络监控、场景编排、外部网络请求、用户级文件与设置。
+- `InletHelper`：通过 `SMAppService` 注册的 LaunchDaemon，以 Mach service 提供范围固定的特权 DNS 和维护操作。
 
 主应用没有 App Sandbox。需要 root 权限的操作仍必须收敛在 Helper 的固定 XPC 接口内，不能把 Helper 变成通用命令执行器。
 
 ## 应用入口与菜单栏界面
 
-`App/KairosApp.swift` 注册应用生命周期和全局菜单命令（`Cmd+,` 直达独立设置窗口，`Cmd+Q` 收起气泡或关闭当前活跃独立窗口），不创建默认主窗口。`App/AppDelegate.swift` 在应用级创建唯一的 `NetworkMonitor`、`SceneStore`、`MihomoViewModel`、`SettingsViewModel` 和 `NetworkToolsViewModel`，分别注入菜单栏 Popover 和 `StandaloneWindowManager`，并启动网络监听、Sparkle、通知和 Helper 健康检查。深度清理的 `NetworkToolsViewModel` 由应用级持有，执行入口拒绝重复请求。
+`App/InletApp.swift` 注册应用生命周期和全局菜单命令（`Cmd+,` 直达独立设置窗口，`Cmd+Q` 收起气泡或关闭当前活跃独立窗口），不创建默认主窗口。`App/AppDelegate.swift` 在应用级创建唯一的 `NetworkMonitor`、`SceneStore`、`MihomoViewModel`、`SettingsViewModel` 和 `NetworkToolsViewModel`，分别注入菜单栏 Popover 和 `StandaloneWindowManager`，并启动网络监听、Sparkle、通知和 Helper 健康检查。深度清理的 `NetworkToolsViewModel` 由应用级持有，执行入口拒绝重复请求。
 
 `StatusBarController` 管理 `NSStatusItem`；左键与右键均切换原生 `NSPopover` 的展开与收起，气泡位于图标下方，顶部箭头由系统定位，SwiftUI 背景延伸到原生箭头区域，内容仍遵守安全区。登录项启动时保持收起，手动启动时展开。应用维持 accessory activation policy，不在 Dock 中添加图标；菜单栏底部退出按钮和语言重启终止进程。
 
@@ -36,7 +36,7 @@ Kairos 是 macOS 26+ 的 Apple Silicon 菜单栏应用，由两个进程组成�
 
 设置窗口中「通用」包含开机自启与语言，「服务」包含 Mihomo 路径与下载源，「数据源」包含 API Key（标签在上、输入框在下），「系统」包含权限/Helper、日志与配置导入导出，「关于」展示应用图标、版本胶囊、检查更新与版权。导入成功后同步规范化场景至 `SceneStore`。
 
-界面提供 English、简体中文和繁體中文，默认跟随系统。`ApplicationLanguageController` 将用户选择保存在应用 `UserDefaults` 域，并仅在指定语言时写入 `AppleLanguages`；切回跟随系统时删除该覆盖。语言变更通过 `ApplicationRelaunchController` 重启后完整生效，该明确终止意图不会被 Cmd+Q 的隐藏窗口行为拦截。语言偏好不属于 `.kairos` 导入导出格式。
+界面提供 English、简体中文和繁體中文，默认跟随系统。`ApplicationLanguageController` 将用户选择保存在应用 `UserDefaults` 域，并仅在指定语言时写入 `AppleLanguages`；切回跟随系统时删除该覆盖。语言变更通过 `ApplicationRelaunchController` 重启后完整生效，该明确终止意图不会被 Cmd+Q 的隐藏窗口行为拦截。语言偏好不属于 `.inlet` 导入导出格式。
 
 ## 代码职责
 
@@ -60,8 +60,8 @@ Kairos 是 macOS 26+ 的 Apple Silicon 菜单栏应用，由两个进程组成�
 应用控制链路：
 
 1. `SceneMatchingEngine` 按启用状态、网关 IP 和 MAC 精确匹配场景。
-2. 新选择的应用保存完整路径，界面显示短名称；旧名称和 Bundle ID 引用继续兼容。`AppControlService` 先解析目标应用的 Bundle ID 与位置，再通过精确身份检查、启动和退出；退出其他应用需要辅助功能权限。退出请求发送成功不代表已经退出，只有确认目标进程终止后才记录为由 Kairos 关闭。等待超时只结束当前等待，仍保留已发送请求的进程观察；稍后退出的回执进入同一恢复记录，并按最新场景处理。
-3. 离开场景后，只恢复不再受当前场景控制、且此前由 Kairos 确认关闭的应用。原本没有运行或退出失败的应用不进入恢复集合；恢复失败保留记录，按已有次数限制重试。异步执行期间网络或配置发生变化时，停止旧决策并处理最新匹配。
+2. 新选择的应用保存完整路径，界面显示短名称；旧名称和 Bundle ID 引用继续兼容。`AppControlService` 先解析目标应用的 Bundle ID 与位置，再通过精确身份检查、启动和退出；退出其他应用需要辅助功能权限。退出请求发送成功不代表已经退出，只有确认目标进程终止后才记录为由 Inlet 关闭。等待超时只结束当前等待，仍保留已发送请求的进程观察；稍后退出的回执进入同一恢复记录，并按最新场景处理。
+3. 离开场景后，只恢复不再受当前场景控制、且此前由 Inlet 确认关闭的应用。原本没有运行或退出失败的应用不进入恢复集合；恢复失败保留记录，按已有次数限制重试。异步执行期间网络或配置发生变化时，停止旧决策并处理最新匹配。
 
 DNS 链路：
 
@@ -72,16 +72,16 @@ DNS 链路：
 
 ## 特权 Helper 与 XPC
 
-`DNSManager` 负责 Helper 注册、系统批准状态、版本和 bundle 指纹健康检查、必要时重新注册，以及带超时的 XPC 调用。`KairosHelper/main.swift` 建立 privileged Mach listener，并使用双方当前签名的 Team ID 和 bundle identifier 生成 reciprocal code-signing requirement；无法建立可信要求时拒绝连接或监听。
+`DNSManager` 负责 Helper 注册、系统批准状态、版本和 bundle 指纹健康检查、必要时重新注册，以及带超时的 XPC 调用。`InletHelper/main.swift` 建立 privileged Mach listener，并使用双方当前签名的 Team ID 和 bundle identifier 生成 reciprocal code-signing requirement；无法建立可信要求时拒绝连接或监听。
 
 XPC 契约在以下文件各保留一份：
 
 - `App/Services/DNSHelperProtocol.swift`
-- `KairosHelper/DNSHelperProtocol.swift`
+- `InletHelper/DNSHelperProtocol.swift`
 
 两份 selector、参数和返回类型必须同步。Helper 通过 `SystemConfiguration` 设置 DNS 和刷新接口；对于无公开 API 的操作，只执行代码中固定绝对路径的 DNS cache、ARP 和 `purge` 命令。不得接受任意命令、参数拼接或不受限文件路径。
 
-Helper 由 Kairos 自行注册和升级，不属于 Sparkle 的运行时控制范围。修改 target 嵌入方式、LaunchDaemon plist、entitlements、bundle identifier 或签名逻辑时，必须把 app 与 Helper 作为一个发布契约验证。
+Helper 由 Inlet 自行注册和升级，不属于 Sparkle 的运行时控制范围。修改 target 嵌入方式、LaunchDaemon plist、entitlements、bundle identifier 或签名逻辑时，必须把 app 与 Helper 作为一个发布契约验证。
 
 ## 网络工具与外部服务
 
@@ -107,11 +107,11 @@ Helper 由 Kairos 自行注册和升级，不属于 Sparkle 的运行时控制�
 
 ## 持久化与导入导出
 
-- 应用场景：`~/Library/Application Support/Kairos/scenes.json`。
-- DNS 场景：`~/Library/Application Support/Kairos/dnsScenes.json`。
-- 日志：`~/Library/Application Support/Kairos/Logs/`（目录 `0700`、日志文件 `0600`），文件名按日期切分并在跨日写入时自动滚动到新日志文件；单文件上限 10 MiB，初始化及跨日切换时清理超过 7 天的日志。最低记录等级默认 Info，用户选择会持久化；日志时间在调用点同步捕获，并在写入前对 URL 中的敏感查询参数和 DB-IP 密钥路径做脱敏。应用退出时同步刷新并关闭写入句柄。
-- API Key：`~/Library/Application Support/Kairos/credentials.json`（目录 `0700`、文件 `0600`），提供从旧版 `UserDefaults` 的一次性迁移（仅在新文件写入成功后删除旧键）；Mihomo 配置仍保存在 `UserDefaults`。
-- `.kairos` 设置文件：JSON envelope，当前格式版本为 2，包含两类场景、Mihomo 配置及可选的 API Key（默认不导出 API Key，以 `includesAPIKeys: false` 与空密钥结构兼容既有格式；勾选包含 API Key 导出时以 `0600` 权限写入）。
+- 应用场景：`~/Library/Application Support/Inlet/scenes.json`。
+- DNS 场景：`~/Library/Application Support/Inlet/dnsScenes.json`。
+- 日志：`~/Library/Application Support/Inlet/Logs/`（目录 `0700`、日志文件 `0600`），文件名按日期切分并在跨日写入时自动滚动到新日志文件；单文件上限 10 MiB，初始化及跨日切换时清理超过 7 天的日志。最低记录等级默认 Info，用户选择会持久化；日志时间在调用点同步捕获，并在写入前对 URL 中的敏感查询参数和 DB-IP 密钥路径做脱敏。应用退出时同步刷新并关闭写入句柄。
+- API Key：`~/Library/Application Support/Inlet/credentials.json`（目录 `0700`、文件 `0600`），提供从旧版 `UserDefaults` 的一次性迁移（仅在新文件写入成功后删除旧键）；Mihomo 配置仍保存在 `UserDefaults`。
+- `.inlet` 设置文件：JSON envelope，当前格式版本为 2，包含两类场景、Mihomo 配置及可选的 API Key（默认不导出 API Key，以 `includesAPIKeys: false` 与空密钥结构兼容既有格式；勾选包含 API Key 导出时以 `0600` 权限写入）。
 
 场景存储使用原子写入，并可从旧版 `UserDefaults` 迁移；新文件写入成功后才能删除迁移源。只有文件不存在表示初始空数据，读取、解码和写入失败都向调用方报告，不将错误转换为空场景或成功状态。
 
@@ -125,7 +125,7 @@ Mihomo 配置只有在偏好项确实不存在时采用默认值；存在但类�
 
 ## 当前已知风险与限制
 
-- 手动勾选「导出时包含 API Key」生成的 `.kairos` 文件仍为明文 JSON（写入权限已收紧为 `0600`），仍需妥善保管。
+- 手动勾选「导出时包含 API Key」生成的 `.inlet` 文件仍为明文 JSON（写入权限已收紧为 `0600`），仍需妥善保管。
 - XPC 协议由两个 target 重复维护，缺少自动一致性检查。
 
 修复这些问题时应修改根因和契约，并为失败路径补充可执行验证；在修复落地前，文档和 UI 不应声称已经提供相应保障。

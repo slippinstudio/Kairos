@@ -1,6 +1,6 @@
 //
 //  LogStore.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2025/12/31.
 //
@@ -71,7 +71,7 @@ final class LogStore {
 
     /// 文件写入队列（串行，确保写入顺序）
     private let fileQueue = DispatchQueue(
-        label: "com.kairos.logging.file",
+        label: "studio.slippindylan.inlet.logging.file",
         qos: .utility
     )
 
@@ -83,7 +83,7 @@ final class LogStore {
     private init() {
         // 确定日志文件路径
         let logsDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Kairos/Logs", isDirectory: true)
+            .appendingPathComponent("Inlet/Logs", isDirectory: true)
         self.logsDir = logsDir
 
         // 创建并收紧日志目录权限
@@ -93,7 +93,7 @@ final class LogStore {
         // 日志文件名包含日期（使用 ISO 8601 日期格式）
         let dateString = Self.dateString(for: Date())
         self.currentDateString = dateString
-        let initialLogURL = logsDir.appendingPathComponent("kairos-\(dateString).log")
+        let initialLogURL = logsDir.appendingPathComponent("inlet-\(dateString).log")
         logFileURL = initialLogURL
 
         // 初始化文件写入器
@@ -126,7 +126,7 @@ final class LogStore {
         let entryDate = Self.dateString(for: entry.timestamp)
         if entryDate != currentDateString {
             currentDateString = entryDate
-            let nextURL = logsDir.appendingPathComponent("kairos-\(entryDate).log")
+            let nextURL = logsDir.appendingPathComponent("inlet-\(entryDate).log")
             logFileURL = nextURL
             fileWriter.switchFile(to: nextURL)
             let directory = logsDir

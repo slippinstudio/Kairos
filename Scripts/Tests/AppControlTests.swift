@@ -25,7 +25,7 @@ struct AppControlTests {
         precondition(state.applicationsToRestore(controlledIDs: []).isEmpty, "An app that was not running must never be restored")
         state.recordQuit(.terminated(app))
         precondition(state.applicationsToRestore(controlledIDs: [app.bundleIdentifier]).isEmpty, "An app shared by the next scene remains controlled")
-        precondition(state.applicationsToRestore(controlledIDs: []) == [app], "Only a confirmed Kairos exit is restored")
+        precondition(state.applicationsToRestore(controlledIDs: []) == [app], "Only a confirmed Inlet exit is restored")
         precondition(state.applicationsToRestore(controlledIDs: []) == [app], "Failed restoration leaves the original identity and URL available for retry")
         state.recordRestoration(app)
         precondition(state.applicationsToRestore(controlledIDs: []).isEmpty)
@@ -71,7 +71,7 @@ struct AppControlTests {
         precondition(engine.matchScenes(routerIP: scene.routerIP, routerMAC: scene.routerMAC.lowercased(), availableScenes: [scene]) == [scene])
         precondition(engine.matchScenes(routerIP: "192.168.2.1", routerMAC: scene.routerMAC, availableScenes: [scene]).isEmpty)
 
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Kairos-AppControl-\(UUID().uuidString)")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Inlet-AppControl-\(UUID().uuidString)")
         let bundle = root.appendingPathComponent("Fixture.app")
         try FileManager.default.createDirectory(at: bundle.appendingPathComponent("Contents"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }

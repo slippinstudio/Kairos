@@ -1,8 +1,8 @@
-# Kairos Agent Guide
+# Inlet Agent Guide
 
 ## 项目概述
 
-Kairos 是面向 macOS 26+、Apple Silicon 的原生菜单栏网络工具。主应用使用 SwiftUI 与 AppKit，负责网络场景自动化、DNS 与 IP 工具、Mihomo 内核文件维护；独立的 `SMAppService` LaunchDaemon 通过 XPC 执行需要 root 权限的 DNS 和系统维护操作。Sparkle 2 提供应用更新。
+Inlet 是面向 macOS 26+、Apple Silicon 的原生菜单栏网络工具。主应用使用 SwiftUI 与 AppKit，负责网络场景自动化、DNS 与 IP 工具、Mihomo 内核文件维护；独立的 `SMAppService` LaunchDaemon 通过 XPC 执行需要 root 权限的 DNS 和系统维护操作。Sparkle 2 提供应用更新。
 
 本文件是仓库地图和工作契约，不是实现手册。详细架构见 `docs/architecture.md`，开发、验证和发布流程见 `docs/development.md`。
 
@@ -15,7 +15,7 @@ Kairos 是面向 macOS 26+、Apple Silicon 的原生菜单栏网络工具。主�
 
 ## 仓库地图
 
-- `App/KairosApp.swift`、`App/AppDelegate.swift`：应用入口、生命周期、菜单栏与主窗口。
+- `App/InletApp.swift`、`App/AppDelegate.swift`：应用入口、生命周期、菜单栏与主窗口。
 - `App/Views/`：SwiftUI 页面与组件；`ContentView.swift` 是五个主页面的导航容器，关于页面与设置并列，日志配置位于设置内。
 - `App/ViewModels/`：页面状态与异步操作编排。
 - `App/Services/`：网络监控、DNS、IP 数据源、Mihomo、持久化和设置导入导出。
@@ -24,8 +24,8 @@ Kairos 是面向 macOS 26+、Apple Silicon 的原生菜单栏网络工具。主�
 - `App/Models/`：可持久化模型和网络结果模型。
 - `App/Managers/`、`App/Coordinators/`：应用级系统服务与 UI 流程协调。
 - `App/Utils/`：日志、校验、超时和设计系统等共享能力。
-- `KairosHelper/`：特权 LaunchDaemon、XPC 服务和固定的 root 操作。
-- `Kairos.xcodeproj/`：`Kairos` app 与 `KairosHelper` 两个 target；CI 和 Xcode 使用仓库内共享的 `Kairos` scheme。
+- `InletHelper/`：特权 LaunchDaemon、XPC 服务和固定的 root 操作。
+- `Inlet.xcodeproj/`：`Inlet` app 与 `InletHelper` 两个 target；CI 和 Xcode 使用仓库内共享的 `Inlet` scheme。
 - `.github/workflows/`、`.github/scripts/`：CI、发布、分发元数据和通知自动化。
 - `Config/Release/manifest.json`：是否发版和当前发布版本的唯一请求入口。
 - `Scripts/create-dmg.sh`：可复现的拖放式 DMG 打包脚本。
@@ -35,11 +35,11 @@ Kairos 是面向 macOS 26+、Apple Silicon 的原生菜单栏网络工具。主�
 
 - `NetworkMonitor` 是应用级唯一网络编排器；不要在页面内创建第二个监控实例。
 - 视图负责呈现和用户交互，跨页面状态放 ViewModel、Manager 或 Coordinator，IO 与系统调用放 Service。
-- 网络场景只有在已启用规则的网关 IP 和 MAC 都匹配时生效；DNS 场景不是代理配置，Kairos 不管理代理规则。
-- root 操作只能经 `DNSManager` 与 `KairosHelper` 的受限 XPC 接口执行；不要在主应用新增提权 shell、泛化命令执行或任意路径删除能力。
-- `App/Services/DNSHelperProtocol.swift` 与 `KairosHelper/DNSHelperProtocol.swift` 是跨 target 契约。修改 selector、参数或返回值时必须同步两端，并复核 reciprocal code-signing requirement。
+- 网络场景只有在已启用规则的网关 IP 和 MAC 都匹配时生效；DNS 场景不是代理配置，Inlet 不管理代理规则。
+- root 操作只能经 `DNSManager` 与 `InletHelper` 的受限 XPC 接口执行；不要在主应用新增提权 shell、泛化命令执行或任意路径删除能力。
+- `App/Services/DNSHelperProtocol.swift` 与 `InletHelper/DNSHelperProtocol.swift` 是跨 target 契约。修改 selector、参数或返回值时必须同步两端，并复核 reciprocal code-signing requirement。
 - Mihomo 功能只维护用户选择的、位于 home 目录下且不在 `.app` bundle 内的可写 arm64 Mach-O 文件；不要扩展到受保护路径或代理配置管理。
-- 持久化模型、`.kairos` 导出结构和 XPC 协议属于兼容性边界。改变字段语义、格式版本或迁移策略前先说明影响并等待确认。
+- 持久化模型、`.inlet` 导出结构和 XPC 协议属于兼容性边界。改变字段语义、格式版本或迁移策略前先说明影响并等待确认。
 - API Key 当前保存在 `UserDefaults`，设置导出也包含明文 Key。不得在日志、测试夹具、文档或提交内容中写入真实凭据。
 - 更新通道、Sparkle 公钥、签名设置、bundle identifier、Helper plist 和 release manifest 共同构成发布契约，不要局部修改其中一项后假设其余仍成立。
 
@@ -56,8 +56,8 @@ node --test .github/scripts/*.test.mjs
 
 # 与 CI 一致的无签名 Release 编译；产物留在仓库 build/ 下
 xcodebuild build \
-  -project Kairos.xcodeproj \
-  -scheme Kairos \
+  -project Inlet.xcodeproj \
+  -scheme Inlet \
   -configuration Release \
   -destination 'generic/platform=macOS' \
   -derivedDataPath build/DerivedData-Release \
@@ -65,7 +65,7 @@ xcodebuild build \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 ```
 
-本地 UI 调试使用 `Kairos` scheme 的 Debug 临时签名，无需登录；特权功能验证仍需有效团队证书。当前工程没有 XCTest target；不要声称执行过应用单元测试。完整命令和发布流程见 `docs/development.md`。
+本地 UI 调试使用 `Inlet` scheme 的 Debug 临时签名，无需登录；特权功能验证仍需有效团队证书。当前工程没有 XCTest target；不要声称执行过应用单元测试。完整命令和发布流程见 `docs/development.md`。
 
 ## 完成标准
 

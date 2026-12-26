@@ -32,7 +32,7 @@ enum SettingsCategory: Int, CaseIterable, Identifiable {
     }
 
     var toolbarItemIdentifier: NSToolbarItem.Identifier {
-        NSToolbarItem.Identifier("kairos-settings.\(rawValue)")
+        NSToolbarItem.Identifier("inlet-settings.\(rawValue)")
     }
 
     init?(toolbarItemIdentifier: NSToolbarItem.Identifier) {
@@ -55,7 +55,7 @@ final class SettingsWindowModel {
 @MainActor
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let model = SettingsWindowModel()
-    private let settingsToolbar = NSToolbar(identifier: "kairos-settings")
+    private let settingsToolbar = NSToolbar(identifier: "inlet-settings")
     private let mihomoViewModel: MihomoViewModel
     private let settingsViewModel: SettingsViewModel
 

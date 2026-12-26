@@ -52,7 +52,7 @@ struct IPQueryTests {
 
     static func main() async throws {
         try await checkRateLimitContract()
-        let suite = "Kairos.IPQueryTests.\(UUID().uuidString)"
+        let suite = "Inlet.IPQueryTests.\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suite) else { fatalError("Missing test defaults") }
         defer { defaults.removePersistentDomain(forName: suite) }
         let keys = APIKeyManager(userDefaults: defaults)

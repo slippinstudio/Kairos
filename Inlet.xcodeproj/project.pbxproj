@@ -7,9 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		BE72E1D52F0E2800002A3C57 /* studio.slippindylan.BrewKit.Kairos.helper in Embed Helper */ = {isa = PBXBuildFile; fileRef = BE72E1CB2F0E2590002A3C57 /* studio.slippindylan.BrewKit.Kairos.helper */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
-		BE7C5A66305ACCE70041C3BF /* Kairos.icon in Resources */ = {isa = PBXBuildFile; fileRef = BE7C5A65305ACCE70041C3BF /* Kairos.icon */; };
-		BE8D0002305B000000000001 /* KairosHelper/studio.slippindylan.BrewKit.Kairos.helper.plist in Embed LaunchDaemon */ = {isa = PBXBuildFile; fileRef = BE8D0001305B000000000001 /* KairosHelper/studio.slippindylan.BrewKit.Kairos.helper.plist */; };
+		BE72E1D52F0E2800002A3C57 /* studio.slippindylan.Inlet.helper in Embed Helper */ = {isa = PBXBuildFile; fileRef = BE72E1CB2F0E2590002A3C57 /* studio.slippindylan.Inlet.helper */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		BE7C5A66305ACCE70041C3BF /* Inlet.icon in Resources */ = {isa = PBXBuildFile; fileRef = BE7C5A65305ACCE70041C3BF /* Inlet.icon */; };
+		BE8D0002305B000000000001 /* InletHelper/studio.slippindylan.Inlet.helper.plist in Embed LaunchDaemon */ = {isa = PBXBuildFile; fileRef = BE8D0001305B000000000001 /* InletHelper/studio.slippindylan.Inlet.helper.plist */; };
 		BE8D0004305B000000000001 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = BE8D0006305B000000000001 /* Sparkle */; };
 /* End PBXBuildFile section */
 
@@ -19,7 +19,7 @@
 			containerPortal = BE6E6C772EFC5EF2008F6A66 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = BE72E1CA2F0E2590002A3C57;
-			remoteInfo = KairosHelper;
+			remoteInfo = InletHelper;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -39,7 +39,7 @@
 			dstPath = Contents/Resources;
 			dstSubfolderSpec = 1;
 			files = (
-				BE72E1D52F0E2800002A3C57 /* studio.slippindylan.BrewKit.Kairos.helper in Embed Helper */,
+				BE72E1D52F0E2800002A3C57 /* studio.slippindylan.Inlet.helper in Embed Helper */,
 			);
 			name = "Embed Helper";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -50,7 +50,7 @@
 			dstPath = Contents/Library/LaunchDaemons;
 			dstSubfolderSpec = 1;
 			files = (
-				BE8D0002305B000000000001 /* KairosHelper/studio.slippindylan.BrewKit.Kairos.helper.plist in Embed LaunchDaemon */,
+				BE8D0002305B000000000001 /* InletHelper/studio.slippindylan.Inlet.helper.plist in Embed LaunchDaemon */,
 			);
 			name = "Embed LaunchDaemon";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -58,20 +58,20 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		BE6E6C7F2EFC5EF2008F6A66 /* Kairos.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Kairos.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		BE72E1CB2F0E2590002A3C57 /* studio.slippindylan.BrewKit.Kairos.helper */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = studio.slippindylan.BrewKit.Kairos.helper; sourceTree = BUILT_PRODUCTS_DIR; };
-		BE7C5A65305ACCE70041C3BF /* Kairos.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Kairos.icon; sourceTree = "<group>"; };
-		BE8D0001305B000000000001 /* KairosHelper/studio.slippindylan.BrewKit.Kairos.helper.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = KairosHelper/studio.slippindylan.BrewKit.Kairos.helper.plist; sourceTree = SOURCE_ROOT; };
+		BE6E6C7F2EFC5EF2008F6A66 /* Inlet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Inlet.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BE72E1CB2F0E2590002A3C57 /* studio.slippindylan.Inlet.helper */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = studio.slippindylan.Inlet.helper; sourceTree = BUILT_PRODUCTS_DIR; };
+		BE7C5A65305ACCE70041C3BF /* Inlet.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Inlet.icon; sourceTree = "<group>"; };
+		BE8D0001305B000000000001 /* InletHelper/studio.slippindylan.Inlet.helper.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = InletHelper/studio.slippindylan.Inlet.helper.plist; sourceTree = SOURCE_ROOT; };
 		BEF040012F040001008B541B /* Config/Generated/Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Generated/Version.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		BE6E6C822EFC5EF2008F6A67 /* Exceptions for "App" folder in "Kairos" target */ = {
+		BE6E6C822EFC5EF2008F6A67 /* Exceptions for "App" folder in "Inlet" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
-			target = BE6E6C7E2EFC5EF2008F6A66 /* Kairos */;
+			target = BE6E6C7E2EFC5EF2008F6A66 /* Inlet */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -79,14 +79,14 @@
 		BE6E6C812EFC5EF2008F6A66 /* App */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				BE6E6C822EFC5EF2008F6A67 /* Exceptions for "App" folder in "Kairos" target */,
+				BE6E6C822EFC5EF2008F6A67 /* Exceptions for "App" folder in "Inlet" target */,
 			);
 			path = App;
 			sourceTree = "<group>";
 		};
-		BE72E1CC2F0E2590002A3C57 /* KairosHelper */ = {
+		BE72E1CC2F0E2590002A3C57 /* InletHelper */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = KairosHelper;
+			path = InletHelper;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -113,10 +113,10 @@
 		BE6E6C762EFC5EF2008F6A66 = {
 			isa = PBXGroup;
 			children = (
-				BE7C5A65305ACCE70041C3BF /* Kairos.icon */,
+				BE7C5A65305ACCE70041C3BF /* Inlet.icon */,
 				BEF040012F040001008B541B /* Config/Generated/Version.xcconfig */,
 				BE6E6C812EFC5EF2008F6A66 /* App */,
-				BE72E1CC2F0E2590002A3C57 /* KairosHelper */,
+				BE72E1CC2F0E2590002A3C57 /* InletHelper */,
 				BE6E6C802EFC5EF2008F6A66 /* Products */,
 				BE8692E1308A704300E58CE0 /* Recovered References */,
 			);
@@ -125,8 +125,8 @@
 		BE6E6C802EFC5EF2008F6A66 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				BE6E6C7F2EFC5EF2008F6A66 /* Kairos.app */,
-				BE72E1CB2F0E2590002A3C57 /* studio.slippindylan.BrewKit.Kairos.helper */,
+				BE6E6C7F2EFC5EF2008F6A66 /* Inlet.app */,
+				BE72E1CB2F0E2590002A3C57 /* studio.slippindylan.Inlet.helper */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -134,7 +134,7 @@
 		BE8692E1308A704300E58CE0 /* Recovered References */ = {
 			isa = PBXGroup;
 			children = (
-				BE8D0001305B000000000001 /* KairosHelper/studio.slippindylan.BrewKit.Kairos.helper.plist */,
+				BE8D0001305B000000000001 /* InletHelper/studio.slippindylan.Inlet.helper.plist */,
 			);
 			name = "Recovered References";
 			sourceTree = "<group>";
@@ -142,9 +142,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		BE6E6C7E2EFC5EF2008F6A66 /* Kairos */ = {
+		BE6E6C7E2EFC5EF2008F6A66 /* Inlet */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = BE6E6C8A2EFC5EF3008F6A66 /* Build configuration list for PBXNativeTarget "Kairos" */;
+			buildConfigurationList = BE6E6C8A2EFC5EF3008F6A66 /* Build configuration list for PBXNativeTarget "Inlet" */;
 			buildPhases = (
 				BE6E6C7B2EFC5EF2008F6A66 /* Sources */,
 				BE6E6C7C2EFC5EF2008F6A66 /* Frameworks */,
@@ -160,17 +160,17 @@
 			fileSystemSynchronizedGroups = (
 				BE6E6C812EFC5EF2008F6A66 /* App */,
 			);
-			name = Kairos;
+			name = Inlet;
 			packageProductDependencies = (
 				BE8D0006305B000000000001 /* Sparkle */,
 			);
-			productName = Kairos;
-			productReference = BE6E6C7F2EFC5EF2008F6A66 /* Kairos.app */;
+			productName = Inlet;
+			productReference = BE6E6C7F2EFC5EF2008F6A66 /* Inlet.app */;
 			productType = "com.apple.product-type.application";
 		};
-		BE72E1CA2F0E2590002A3C57 /* KairosHelper */ = {
+		BE72E1CA2F0E2590002A3C57 /* InletHelper */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = BE72E1CF2F0E2590002A3C57 /* Build configuration list for PBXNativeTarget "KairosHelper" */;
+			buildConfigurationList = BE72E1CF2F0E2590002A3C57 /* Build configuration list for PBXNativeTarget "InletHelper" */;
 			buildPhases = (
 				BE72E1C72F0E2590002A3C57 /* Sources */,
 				BE72E1C82F0E2590002A3C57 /* Frameworks */,
@@ -181,13 +181,13 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				BE72E1CC2F0E2590002A3C57 /* KairosHelper */,
+				BE72E1CC2F0E2590002A3C57 /* InletHelper */,
 			);
-			name = KairosHelper;
+			name = InletHelper;
 			packageProductDependencies = (
 			);
-			productName = KairosHelper;
-			productReference = BE72E1CB2F0E2590002A3C57 /* studio.slippindylan.BrewKit.Kairos.helper */;
+			productName = InletHelper;
+			productReference = BE72E1CB2F0E2590002A3C57 /* studio.slippindylan.Inlet.helper */;
 			productType = "com.apple.product-type.tool";
 		};
 /* End PBXNativeTarget section */
@@ -209,7 +209,7 @@
 					};
 				};
 			};
-			buildConfigurationList = BE6E6C7A2EFC5EF2008F6A66 /* Build configuration list for PBXProject "Kairos" */;
+			buildConfigurationList = BE6E6C7A2EFC5EF2008F6A66 /* Build configuration list for PBXProject "Inlet" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -228,8 +228,8 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				BE6E6C7E2EFC5EF2008F6A66 /* Kairos */,
-				BE72E1CA2F0E2590002A3C57 /* KairosHelper */,
+				BE6E6C7E2EFC5EF2008F6A66 /* Inlet */,
+				BE72E1CA2F0E2590002A3C57 /* InletHelper */,
 			);
 		};
 /* End PBXProject section */
@@ -239,7 +239,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				BE7C5A66305ACCE70041C3BF /* Kairos.icon in Resources */,
+				BE7C5A66305ACCE70041C3BF /* Inlet.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -265,7 +265,7 @@
 /* Begin PBXTargetDependency section */
 		BE72E1D62F0E2900002A3C57 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = BE72E1CA2F0E2590002A3C57 /* KairosHelper */;
+			target = BE72E1CA2F0E2590002A3C57 /* InletHelper */;
 			targetProxy = BE72E1D32F0E2700002A3C57 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -398,10 +398,10 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = BEF040012F040001008B541B /* Config/Generated/Version.xcconfig */;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = Kairos;
+				ASSETCATALOG_COMPILER_APPICON_NAME = Inlet;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
-				CODE_SIGN_ENTITLEMENTS = App/Kairos.entitlements;
+				CODE_SIGN_ENTITLEMENTS = App/Inlet.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -413,12 +413,12 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				KAIROS_UPDATER_ENABLED = NO;
+				INLET_UPDATER_ENABLED = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = studio.slippindylan.BrewKit.Kairos;
+				PRODUCT_BUNDLE_IDENTIFIER = studio.slippindylan.Inlet;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -433,10 +433,10 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = BEF040012F040001008B541B /* Config/Generated/Version.xcconfig */;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = Kairos;
+				ASSETCATALOG_COMPILER_APPICON_NAME = Inlet;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
-				CODE_SIGN_ENTITLEMENTS = App/Kairos.entitlements;
+				CODE_SIGN_ENTITLEMENTS = App/Inlet.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
@@ -447,12 +447,12 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				KAIROS_UPDATER_ENABLED = YES;
+				INLET_UPDATER_ENABLED = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = studio.slippindylan.BrewKit.Kairos;
+				PRODUCT_BUNDLE_IDENTIFIER = studio.slippindylan.Inlet;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -468,7 +468,7 @@
 			baseConfigurationReference = BEF040012F040001008B541B /* Config/Generated/Version.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = KairosHelper/KairosHelper.entitlements;
+				CODE_SIGN_ENTITLEMENTS = InletHelper/InletHelper.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
@@ -476,9 +476,9 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = K7623V57QS;
 				ENABLE_HARDENED_RUNTIME = YES;
-				INFOPLIST_FILE = KairosHelper/Info.plist;
-				PRODUCT_BUNDLE_IDENTIFIER = studio.slippindylan.BrewKit.Kairos.helper;
-				PRODUCT_NAME = studio.slippindylan.BrewKit.Kairos.helper;
+				INFOPLIST_FILE = InletHelper/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = studio.slippindylan.Inlet.helper;
+				PRODUCT_NAME = studio.slippindylan.Inlet.helper;
 				SKIP_INSTALL = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -492,16 +492,16 @@
 			baseConfigurationReference = BEF040012F040001008B541B /* Config/Generated/Version.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = KairosHelper/KairosHelper.entitlements;
+				CODE_SIGN_ENTITLEMENTS = InletHelper/InletHelper.entitlements;
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = K7623V57QS;
 				ENABLE_HARDENED_RUNTIME = YES;
-				INFOPLIST_FILE = KairosHelper/Info.plist;
-				PRODUCT_BUNDLE_IDENTIFIER = studio.slippindylan.BrewKit.Kairos.helper;
-				PRODUCT_NAME = studio.slippindylan.BrewKit.Kairos.helper;
+				INFOPLIST_FILE = InletHelper/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = studio.slippindylan.Inlet.helper;
+				PRODUCT_NAME = studio.slippindylan.Inlet.helper;
 				SKIP_INSTALL = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
@@ -512,7 +512,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		BE6E6C7A2EFC5EF2008F6A66 /* Build configuration list for PBXProject "Kairos" */ = {
+		BE6E6C7A2EFC5EF2008F6A66 /* Build configuration list for PBXProject "Inlet" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				BE6E6C882EFC5EF3008F6A66 /* Debug */,
@@ -521,7 +521,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		BE6E6C8A2EFC5EF3008F6A66 /* Build configuration list for PBXNativeTarget "Kairos" */ = {
+		BE6E6C8A2EFC5EF3008F6A66 /* Build configuration list for PBXNativeTarget "Inlet" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				BE6E6C8B2EFC5EF3008F6A66 /* Debug */,
@@ -530,7 +530,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		BE72E1CF2F0E2590002A3C57 /* Build configuration list for PBXNativeTarget "KairosHelper" */ = {
+		BE72E1CF2F0E2590002A3C57 /* Build configuration list for PBXNativeTarget "InletHelper" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				BE72E1D02F0E2590002A3C57 /* Debug */,

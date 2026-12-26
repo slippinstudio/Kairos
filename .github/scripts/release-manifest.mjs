@@ -173,7 +173,7 @@ async function main() {
       channel: manifest.version.channel,
       tag: `v${manifest.version.value}`,
       prerelease: manifest.version.prerelease,
-      dmg_name: `Kairos-${manifest.version.value}.dmg`,
+      dmg_name: `Inlet-${manifest.version.value}.dmg`,
     });
     return;
   }

@@ -13,7 +13,7 @@ struct SettingsViewModelTests {
     private static var checks = 0
 
     static func main() throws {
-        let suite = "Kairos.SettingsTests.\(UUID().uuidString)"
+        let suite = "Inlet.SettingsTests.\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suite) else { fatalError("Missing test defaults") }
         defer { defaults.removePersistentDomain(forName: suite) }
         let service = MihomoConfigService(userDefaults: defaults)
@@ -51,13 +51,13 @@ struct SettingsViewModelTests {
             expect(model.hasChanges, "failed saves retain the draft")
         }
 
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Kairos-App-Test-\(UUID().uuidString)")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Inlet-App-Test-\(UUID().uuidString)")
         let app = directory.appendingPathComponent("Fixture.app")
         let contents = app.appendingPathComponent("Contents")
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let metadata: [String: String] = [
-            "CFBundleIdentifier": "example.kairos.settings-fixture",
+            "CFBundleIdentifier": "example.inlet.settings-fixture",
             "CFBundleDisplayName": "Fixture App",
             "CFBundlePackageType": "APPL"
         ]
@@ -66,7 +66,7 @@ struct SettingsViewModelTests {
         try editConfig { $0.appBundlePath = app.path }
         try model.save()
         expect(!model.hasChanges && defaults.string(forKey: "api_key_ipinfo") == "draft" && manager.ipinfoToken == "draft", "a successful save applies both sections")
-        try expect(service.loadConfig().appBundleIdentifier == "example.kairos.settings-fixture", "the app path resolves its bundle identifier")
+        try expect(service.loadConfig().appBundleIdentifier == "example.inlet.settings-fixture", "the app path resolves its bundle identifier")
         try expect(model.mihomo.get().appDisplayName == "Fixture App", "the app display name comes from bundle metadata")
 
         try editConfig { $0.appBundlePath = "" }
@@ -134,7 +134,7 @@ struct SettingsViewModelTests {
         }
 
         // Verify 0700/0600 file-backed credentials storage and one-time UserDefaults migration.
-        let credSuite = "Kairos.CredentialsMigration.\(UUID().uuidString)"
+        let credSuite = "Inlet.CredentialsMigration.\(UUID().uuidString)"
         guard let legacyDefaults = UserDefaults(suiteName: credSuite) else { fatalError("Missing legacy defaults") }
         defer { legacyDefaults.removePersistentDomain(forName: credSuite) }
         legacyDefaults.set("legacy-ipinfo-token", forKey: "api_key_ipinfo")

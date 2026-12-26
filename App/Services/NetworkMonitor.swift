@@ -1,6 +1,6 @@
 //
 //  NetworkMonitor.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2025/12/26.
 //
@@ -29,7 +29,7 @@ import UserNotifications
 /// - `DNSSceneMatchingEngine`: DNS 场景匹配
 ///
 /// ## 使用方式
-/// 1. 在 KairosApp 中创建: `@State private var networkMonitor = NetworkMonitor()`
+/// 1. 在 InletApp 中创建: `@State private var networkMonitor = NetworkMonitor()`
 /// 2. 注入到视图层级: `.environment(networkMonitor)`
 /// 3. 在 AppDelegate 中初始化: `networkMonitor.startMonitoring(...)`
 @MainActor
@@ -225,7 +225,7 @@ final class NetworkMonitor {
         setupNetworkMonitoring()
 
         helperStatusObserver = NotificationCenter.default.addObserver(
-            forName: .kairosHelperAvailabilityDidChange,
+            forName: .inletHelperAvailabilityDidChange,
             object: nil,
             queue: .main
         ) { [weak self] _ in
@@ -235,7 +235,7 @@ final class NetworkMonitor {
         }
 
         accessibilityObserver = NotificationCenter.default.addObserver(
-            forName: .kairosAccessibilityDidGrant,
+            forName: .inletAccessibilityDidGrant,
             object: nil,
             queue: .main
         ) { [weak self] _ in
@@ -292,7 +292,7 @@ final class NetworkMonitor {
     private func setupNetworkMonitoring() {
         let monitor = NWPathMonitor()
         pathMonitor = monitor
-        let queue = DispatchQueue(label: "com.kairos.networkmonitor", qos: .userInitiated)
+        let queue = DispatchQueue(label: "studio.slippindylan.inlet.networkmonitor", qos: .userInitiated)
 
         monitor.pathUpdateHandler = { [weak self, weak monitor] path in
             guard let self, let monitor else { return }

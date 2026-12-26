@@ -1,6 +1,6 @@
 //
 //  ProgressCoordinator.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2025/12/31.
 //  Refactored from IPQualityViewModel.swift - Progress management logic

@@ -5,7 +5,7 @@ import zlib
 struct GzipDecompressorTests {
     static func main() async throws {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("kairos-gzip-tests-\(UUID().uuidString)")
+            .appendingPathComponent("inlet-gzip-tests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
         let archive = directory.appendingPathComponent("kernel.gz")

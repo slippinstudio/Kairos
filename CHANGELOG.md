@@ -1,8 +1,17 @@
 # Changelog
 
-All notable changes to Kairos releases are recorded here.
+All notable changes to Inlet releases are recorded here.
 
 ## [Unreleased]
+
+## [0.11.0] - 2026-12-27
+
+### 变更
+
+- 项目自本版本起由 Kairos 全面更名为 **Inlet**（含应用名称、Xcode 工程与 target、特权 Helper、导出格式、代码符号与分发元数据）。
+- Bundle Identifier 变更为 `studio.slippindylan.Inlet`，特权 Helper 变更为 `studio.slippindylan.Inlet.helper`。
+- 本地数据与日志目录变更为 `~/Library/Application Support/Inlet/`，设置导出文件扩展名变更为 `.inlet`。
+- Sparkle 更新源变更为 `https://slippinstudio.github.io/homebrew-tap/inlet/appcast.xml`，Homebrew Cask 变更为 `inlet`（旧版 `Kairos.app` 需手动卸载并重新授权辅助功能、通知与后台 Helper）。
 
 ## [0.10.0] - 2026-12-25
 

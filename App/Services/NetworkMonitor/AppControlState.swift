@@ -58,7 +58,7 @@ struct AppControlPendingTerminations {
     }
 }
 
-/// A rule does not prove that Kairos closed an app; only confirmed exits enter this ledger.
+/// A rule does not prove that Inlet closed an app; only confirmed exits enter this ledger.
 struct AppControlState {
     private(set) var closedApplications: [String: AppControlApplication] = [:]
     private var restorationAttempts: [String: Int] = [:]

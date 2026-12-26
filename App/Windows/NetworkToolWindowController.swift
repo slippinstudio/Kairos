@@ -332,7 +332,7 @@ private struct StandaloneToolRootView: View {
         let hasDetails = ipQuery.result != nil || ipQuery.errorMessage != nil
         return Group {
             if hasDetails {
-                KairosScrollView {
+                InletScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         ipQueryCommandBar
                             .frame(height: 60)
@@ -448,7 +448,7 @@ private struct StandaloneToolRootView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if dnsTest.state == .result {
-                KairosScrollView {
+                InletScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack {
                             Text(dnsTest.dnsServer)
@@ -559,7 +559,7 @@ private struct StandaloneToolRootView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let result = ipQuality.result {
-                KairosScrollView {
+                InletScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack {
                             Text(result.detectedAt.formatted(date: .abbreviated, time: .shortened))

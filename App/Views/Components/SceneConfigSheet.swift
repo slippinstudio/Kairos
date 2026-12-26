@@ -1,6 +1,6 @@
 //
 //  SceneConfigSheet.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2025/12/25.
 //
@@ -43,11 +43,11 @@ struct SceneConfigSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            KairosScrollView {
+            InletScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     FormSection(title: "场景名称") {
                         TextField("输入场景名称", text: $draft.name)
-                            .kairosTextField()
+                            .inletTextField()
                     }
 
                     FormSection(title: "路由器配置") {
@@ -64,7 +64,7 @@ struct SceneConfigSheet: View {
 
                             VStack(alignment: .leading, spacing: 4) {
                                 TextField("路由器 IP", text: $draft.routerIP)
-                                    .kairosTextField(isInvalid: isRouterIPInvalid)
+                                    .inletTextField(isInvalid: isRouterIPInvalid)
 
                                 if isRouterIPInvalid {
                                     Text("IP 地址格式不正确")
@@ -75,7 +75,7 @@ struct SceneConfigSheet: View {
 
                             VStack(alignment: .leading, spacing: 4) {
                                 TextField("MAC 地址", text: $draft.routerMAC)
-                                    .kairosTextField(isInvalid: isRouterMACInvalid)
+                                    .inletTextField(isInvalid: isRouterMACInvalid)
 
                                 if isRouterMACInvalid {
                                     Text("MAC 地址格式不正确")
@@ -175,7 +175,7 @@ struct SceneConfigSheet: View {
                let selfID = Bundle.main.bundleIdentifier,
                !selfID.isEmpty,
                bundleID == selfID {
-                Toast.error(L10n.string("不能控制 Kairos 自身"))
+                Toast.error(L10n.string("不能控制 Inlet 自身"))
                 continue
             }
             if !draft.controlApps.contains(url.path) {

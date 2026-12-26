@@ -1,6 +1,6 @@
 //
 //  MihomoDownloadService.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2026/01/08.
 //
@@ -137,7 +137,7 @@ nonisolated final class MihomoDownloadService: Sendable {
         AppLogger.info("找到匹配的文件: \(asset.name) (\(formatFileSize(asset.size)))")
 
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("kairos_mihomo_download-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("inlet_mihomo_download-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
         let kernel = DownloadedKernel(directory: directory)
@@ -187,7 +187,7 @@ nonisolated final class MihomoDownloadService: Sendable {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.setValue("application/vnd.github.v3+json", forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
-        request.setValue("Kairos/1.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("Inlet/1.0", forHTTPHeaderField: "User-Agent")
 
         let cached = releaseCache.entry(owner: owner, repo: repo)
         if let cached {

@@ -1,6 +1,6 @@
 //
 //  DNSManager.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2025/12/26.
 //
@@ -17,7 +17,7 @@ import SystemConfiguration
 @Observable
 final class DNSManager {
     static let shared = DNSManager()
-    private static let registeredHelperFingerprintKey = "Kairos.RegisteredHelperFingerprint"
+    private static let registeredHelperFingerprintKey = "Inlet.RegisteredHelperFingerprint"
 
     var currentPrimaryDNS: String = "-"
     var currentSecondaryDNS: String = "-"
@@ -35,15 +35,15 @@ final class DNSManager {
     private(set) var helperStatus: HelperStatus = .notInstalled {
         didSet {
             if oldValue.isEnabled != helperStatus.isEnabled || (oldValue == .healthy) != (helperStatus == .healthy) {
-                NotificationCenter.default.post(name: .kairosHelperAvailabilityDidChange, object: nil)
+                NotificationCenter.default.post(name: .inletHelperAvailabilityDidChange, object: nil)
             }
         }
     }
     var isHelperInstalled: Bool { helperStatus.isEnabled }
     private let teamIdentifier = DNSManager.currentTeamIdentifier()
 
-    private let helperIdentifier = "studio.slippindylan.BrewKit.Kairos.helper"
-    private let daemonPlistName = "studio.slippindylan.BrewKit.Kairos.helper.plist"
+    private let helperIdentifier = "studio.slippindylan.Inlet.helper"
+    private let daemonPlistName = "studio.slippindylan.Inlet.helper.plist"
     private var helperConnection: NSXPCConnection?
     private var dnsConfigurationStore: SCDynamicStore?
     private enum HelperOperation { case idle, probing, mutating }
@@ -73,7 +73,7 @@ final class DNSManager {
     }
 
     private func startObservingDNSConfiguration() {
-        guard let store = SCDynamicStoreCreate(nil, "Kairos.DNS" as CFString, { _, _, _ in
+        guard let store = SCDynamicStoreCreate(nil, "Inlet.DNS" as CFString, { _, _, _ in
             Task { @MainActor in
                 DNSManager.shared.refreshCurrentDNS()
             }
@@ -809,7 +809,7 @@ private enum HelperServiceError: LocalizedError {
             return L10n.string("Helper 已注册，请在系统设置的登录项中批准")
         case .registrationDidNotEnableService:
             return L10n.string("Helper 注册完成，但服务尚未启用")
-        case .unsupportedSigning: return L10n.string("请使用带有效团队签名的 Kairos 安装 Helper")
+        case .unsupportedSigning: return L10n.string("请使用带有效团队签名的 Inlet 安装 Helper")
         case .operationInProgress: return L10n.string("Helper 操作进行中")
         case .invalidBundledHelper: return L10n.string("无法读取内置 Helper 的版本或指纹")
         case .helperChanged: return L10n.string("Helper 与当前应用版本不匹配")
@@ -851,5 +851,5 @@ private final class HelperRequest<Response: Sendable> {
 }
 
 extension Notification.Name {
-    static let kairosHelperAvailabilityDidChange = Notification.Name("Kairos.HelperAvailabilityDidChange")
+    static let inletHelperAvailabilityDidChange = Notification.Name("Inlet.HelperAvailabilityDidChange")
 }

@@ -1,6 +1,6 @@
 //
 //  MihomoFileService.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2025/12/30.
 //
@@ -397,7 +397,7 @@ nonisolated final class MihomoFileService: Sendable {
 
     private func uniqueStagingURL(for destinationURL: URL) -> URL {
         destinationURL.deletingLastPathComponent().appendingPathComponent(
-            ".\(destinationURL.lastPathComponent).kairos-\(UUID().uuidString).staging"
+            ".\(destinationURL.lastPathComponent).inlet-\(UUID().uuidString).staging"
         )
     }
 

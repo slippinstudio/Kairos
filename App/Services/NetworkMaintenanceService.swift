@@ -1,6 +1,6 @@
 //
 //  NetworkMaintenanceService.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2026/01/04.
 //
@@ -252,7 +252,7 @@ final class NetworkMaintenanceService {
               interface.powerOn() else {
             return false
         }
-        guard let store = SCDynamicStoreCreate(nil, "Kairos.Maintenance" as CFString, nil, nil),
+        guard let store = SCDynamicStoreCreate(nil, "Inlet.Maintenance" as CFString, nil, nil),
               let dict = SCDynamicStoreCopyValue(
                   store,
                   "State:/Network/Interface/\(interfaceName)/IPv4" as CFString

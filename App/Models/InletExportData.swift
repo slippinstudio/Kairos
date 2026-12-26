@@ -1,6 +1,6 @@
 //
-//  KairosExportData.swift
-//  Kairos
+//  InletExportData.swift
+//  Inlet
 //
 //  Created by Claude on 2026/01/09.
 //
@@ -12,7 +12,7 @@
 
 import Foundation
 
-/// Kairos 配置导出数据结构
+/// Inlet 配置导出数据结构
 ///
 /// ## 包含内容
 /// - 应用控制场景 (NetworkScene)
@@ -22,8 +22,8 @@ import Foundation
 ///
 /// ## 文件格式
 /// - 内部格式：JSON
-/// - 文件扩展名：.kairos
-struct KairosExportData: Codable {
+/// - 文件扩展名：.inlet
+struct InletExportData: Codable {
     // MARK: - Metadata
 
     /// 导出格式版本（便于未来兼容性处理）
@@ -80,7 +80,7 @@ struct KairosExportData: Codable {
     ) {
         self.version = Self.currentVersion
         self.exportedAt = Date()
-        self.appName = "Kairos"
+        self.appName = "Inlet"
         self.appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown"
         self.appControlScenes = appControlScenes
         self.dnsControlScenes = dnsControlScenes
@@ -98,7 +98,7 @@ struct KairosExportData: Codable {
         }
         exportedAt = try container.decode(Date.self, forKey: .exportedAt)
         appName = try container.decode(String.self, forKey: .appName)
-        guard appName == "Kairos" else {
+        guard appName == "Inlet" else {
             throw SettingsFileValidationError.wrongApplication
         }
         appVersion = try container.decode(String.self, forKey: .appVersion)
@@ -258,7 +258,7 @@ enum SettingsFileValidationError: LocalizedError {
         case .unsupportedVersion(let version):
             L10n.format("不支持的配置文件版本：%lld", version)
         case .wrongApplication:
-            L10n.string("该文件不是 Kairos 配置文件")
+            L10n.string("该文件不是 Inlet 配置文件")
         case .duplicateIDs(let section):
             L10n.format("配置文件含重复场景 ID：%@", section)
         case .invalidSceneField(let field):

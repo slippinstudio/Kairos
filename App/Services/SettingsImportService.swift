@@ -6,13 +6,13 @@ struct SettingsImportService {
     let dnsStorage: SceneFileStorage<DNSScene>
 
     @MainActor
-    static func apply(_ data: KairosExportData) throws -> String? {
+    static func apply(_ data: InletExportData) throws -> String? {
         let transaction = try Self(appStorage: SceneStorage.fileStorage(), dnsStorage: DNSSceneStorage.shared.fileStorage())
         return try transaction.apply(data, configService: MihomoConfigService(), apiKeyManager: .shared)
     }
 
     @MainActor
-    func apply(_ data: KairosExportData, configService: MihomoConfigService, apiKeyManager: APIKeyManager) throws -> String? {
+    func apply(_ data: InletExportData, configService: MihomoConfigService, apiKeyManager: APIKeyManager) throws -> String? {
         // Imported identity belongs to the exporting machine; resolve locally before any writes.
         let (config, warning) = try configService.resolvingImportedHostApp(in: data.mihomoConfig)
         let configSnapshot = configService.rawSnapshot()
@@ -38,7 +38,7 @@ struct SettingsImportService {
         return warning
     }
 
-    func commitSceneFiles(_ data: KairosExportData, saveConfig: () throws -> Void = {}) throws {
+    func commitSceneFiles(_ data: InletExportData, saveConfig: () throws -> Void = {}) throws {
         let scenes = try data.normalizedScenes()
         // Capture original bytes, not decoded models, including the absence of a file.
         let appSnapshot = try appStorage.snapshot()

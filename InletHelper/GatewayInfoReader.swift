@@ -19,7 +19,7 @@ struct GatewayInfoReader {
     }
 
     private func currentGateway() throws -> Gateway? {
-        guard let store = SCDynamicStoreCreate(nil, "KairosHelper" as CFString, nil, nil) else {
+        guard let store = SCDynamicStoreCreate(nil, "InletHelper" as CFString, nil, nil) else {
             throw ReadError.configurationUnavailable("SCDynamicStoreCreate", SCError())
         }
         guard let value = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) else {

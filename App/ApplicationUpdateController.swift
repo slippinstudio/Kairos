@@ -13,16 +13,16 @@ final class ApplicationUpdateController: NSObject, SPUUpdaterDelegate {
     private(set) var canCheckForUpdates = false
 
     private override init() {
-        let updateChannel = Bundle.main.object(forInfoDictionaryKey: "KairosUpdateChannel") as? String
+        let updateChannel = Bundle.main.object(forInfoDictionaryKey: "InletUpdateChannel") as? String
         let channels = Self.allowedChannels(for: updateChannel)
         allowedUpdateChannels = channels ?? []
         super.init()
 
         guard channels != nil else {
-            AppLogger.error("Unsupported Kairos update channel: \(updateChannel ?? "<missing>"); updates disabled")
+            AppLogger.error("Unsupported Inlet update channel: \(updateChannel ?? "<missing>"); updates disabled")
             return
         }
-        guard (Bundle.main.object(forInfoDictionaryKey: "KairosUpdaterEnabled") as? String)?
+        guard (Bundle.main.object(forInfoDictionaryKey: "InletUpdaterEnabled") as? String)?
             .localizedCaseInsensitiveCompare("YES") == .orderedSame else {
             return
         }

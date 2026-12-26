@@ -12,7 +12,7 @@ if [[ "${1:-}" == "--help" ]]; then
     'Without arguments, runs the offline regression checks used by macOS CI.' \
     "Default tests: ${default_tests[*]}" \
     'Additional UI checks: PopoverContentLayout' \
-    'UI checks may create off-screen windows; they do not launch Kairos.'
+    'UI checks may create off-screen windows; they do not launch Inlet.'
   exit 0
 fi
 
@@ -21,8 +21,8 @@ run_test() {
   local sources=()
   local compiler_flags=(-swift-version 5)
   case "$name" in
-    DNSServiceResolver) sources=(KairosHelper/DNSServiceResolver.swift) ;;
-    GatewayInfoReader) sources=(KairosHelper/GatewayInfoReader.swift) ;;
+    DNSServiceResolver) sources=(InletHelper/DNSServiceResolver.swift) ;;
+    GatewayInfoReader) sources=(InletHelper/GatewayInfoReader.swift) ;;
     GzipDecompressor) sources=(App/Services/GzipDecompressor.swift) ;;
     WindowCoordinator) sources=(App/Coordinators/WindowCoordinator.swift) ;;
     SettingsViewModel) sources=(App/Utils/L10n.swift App/Models/MihomoModels.swift App/Services/MihomoConfigService.swift App/Services/APIKeyManager.swift App/ViewModels/SettingsViewModel.swift) ;;
@@ -30,7 +30,7 @@ run_test() {
     MihomoKernelPath) sources=(App/Utils/L10n.swift App/Models/MihomoModels.swift App/Services/MihomoFileService.swift) ;;
     DNSProgressAnimation) sources=(App/Models/DNSTestDomain.swift App/Views/Components/NetworkTools/DNSProgressBackdrop.swift) ;;
     MihomoTerminationWaitState) sources=(App/Services/MihomoTerminationWaitState.swift) ;;
-    ScenePersistence) sources=(App/Utils/L10n.swift App/Utils/NetworkValidator.swift App/Utils/SceneValidation.swift App/Models/Scene.swift App/Models/DNSScene.swift App/Models/MihomoModels.swift App/Models/KairosExportData.swift App/Services/APIKeyManager.swift App/Services/MihomoConfigService.swift App/Services/SceneFileStorage.swift App/Services/SceneStorage.swift App/Services/DNSSceneStorage.swift App/Services/SettingsImportService.swift) ;;
+    ScenePersistence) sources=(App/Utils/L10n.swift App/Utils/NetworkValidator.swift App/Utils/SceneValidation.swift App/Models/Scene.swift App/Models/DNSScene.swift App/Models/MihomoModels.swift App/Models/InletExportData.swift App/Services/APIKeyManager.swift App/Services/MihomoConfigService.swift App/Services/SceneFileStorage.swift App/Services/SceneStorage.swift App/Services/DNSSceneStorage.swift App/Services/SettingsImportService.swift) ;;
     AsyncDNSOperations) sources=(App/Utils/L10n.swift App/Utils/AsyncTimeout.swift App/Utils/SystemDNSResolver.swift App/Utils/DNSChecker.swift) ;;
     StreamingDetection) sources=(App/Utils/L10n.swift App/Utils/URLRequest+Extensions.swift App/Models/IPQualityModels.swift App/Utils/AsyncTimeout.swift App/Utils/SystemDNSResolver.swift App/Utils/DNSChecker.swift App/UseCases/IPQuality/StreamingTestUseCase.swift) ;;
     AppControl) sources=(App/Models/Scene.swift App/Services/NetworkMonitor/AppControlState.swift App/Services/NetworkMonitor/AppControlService.swift App/Services/NetworkMonitor/SceneMatchingEngine.swift App/Services/MihomoTerminationWaitState.swift) ;;

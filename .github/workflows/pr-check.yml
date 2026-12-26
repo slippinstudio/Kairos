@@ -52,7 +52,7 @@ jobs:
           node --test .github/scripts/*.test.mjs
 
   macos-check:
-    name: Build Kairos
+    name: Build Inlet
     needs: lightweight-check
     if: needs.lightweight-check.outputs.run_macos == 'true'
     runs-on: macos-26
@@ -79,8 +79,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build \
-            -project Kairos.xcodeproj \
-            -scheme Kairos \
+            -project Inlet.xcodeproj \
+            -scheme Inlet \
             -configuration Release \
             -destination 'generic/platform=macOS' \
             -derivedDataPath build/DerivedData-Release \
@@ -92,10 +92,10 @@ jobs:
 
       - name: Verify artifact contract
         run: |
-          app='build/DerivedData-Release/Build/Products/Release/Kairos.app'
-          binary="$app/Contents/MacOS/Kairos"
-          helper="$app/Contents/Resources/studio.slippindylan.BrewKit.Kairos.helper"
-          daemon_plist="$app/Contents/Library/LaunchDaemons/studio.slippindylan.BrewKit.Kairos.helper.plist"
+          app='build/DerivedData-Release/Build/Products/Release/Inlet.app'
+          binary="$app/Contents/MacOS/Inlet"
+          helper="$app/Contents/Resources/studio.slippindylan.Inlet.helper"
+          daemon_plist="$app/Contents/Library/LaunchDaemons/studio.slippindylan.Inlet.helper.plist"
           test -d "$app"
           test -x "$binary"
           test -x "$helper"
@@ -105,13 +105,13 @@ jobs:
           test "$(vtool -show-build "$binary" | grep -c 'minos 26.0')" -eq 1
           test "$(vtool -show-build "$helper" | grep -c 'minos 26.0')" -eq 1
           test "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$app/Contents/Info.plist")" = 'true'
-          test "$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$app/Contents/Info.plist")" = 'https://slippinstudio.github.io/homebrew-tap/kairos/appcast.xml'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$app/Contents/Info.plist")" = 'https://slippinstudio.github.io/homebrew-tap/inlet/appcast.xml'
           test "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$app/Contents/Info.plist")" = '98kALzdb5GsBg0TUOrp5XpiKOeQRnfAscsy1A66jbWE='
           test "$(/usr/libexec/PlistBuddy -c 'Print :SURequireSignedFeed' "$app/Contents/Info.plist")" = 'true'
           test "$(/usr/libexec/PlistBuddy -c 'Print :SUVerifyUpdateBeforeExtraction' "$app/Contents/Info.plist")" = 'true'
           test -d "$app/Contents/Frameworks/Sparkle.framework"
-          test "$(plutil -extract BundleProgram raw -o - "$daemon_plist")" = 'Contents/Resources/studio.slippindylan.BrewKit.Kairos.helper'
-          test "$(plutil -extract 'MachServices.studio\.slippindylan\.BrewKit\.Kairos\.helper' raw -o - "$daemon_plist")" = 'true'
+          test "$(plutil -extract BundleProgram raw -o - "$daemon_plist")" = 'Contents/Resources/studio.slippindylan.Inlet.helper'
+          test "$(plutil -extract 'MachServices.studio\.slippindylan\.Inlet\.helper' raw -o - "$daemon_plist")" = 'true'
 
   build-check:
     # Keep this context stable because the main ruleset requires "Build Check".

@@ -1,6 +1,6 @@
 //
 //  APIKeyManager.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2025/12/29.
 //  Refactored on 2026/01/07 - 统一 API Key 管理
@@ -261,7 +261,7 @@ final class APIKeyManager {
                 .appendingPathComponent("Library/Application Support", isDirectory: true)
         }
         return baseDirectory
-            .appendingPathComponent("Kairos", isDirectory: true)
+            .appendingPathComponent("Inlet", isDirectory: true)
             .appendingPathComponent("credentials.json")
     }
 

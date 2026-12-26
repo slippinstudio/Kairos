@@ -1,6 +1,6 @@
 //
 //  IPDetectionUseCase.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2025/12/31.
 //  Refactored from IPQualityViewModel.swift - Main IP detection orchestration logic

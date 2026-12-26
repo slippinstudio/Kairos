@@ -1,6 +1,6 @@
 //
 //  SettingsExportService.swift
-//  Kairos
+//  Inlet
 //
 //  Created by Claude on 2026/01/09.
 //
@@ -17,11 +17,11 @@ import UniformTypeIdentifiers
 /// 设置导出/导入服务
 ///
 /// ## 功能
-/// - 导出当前所有配置到 .kairos 文件
-/// - 从 .kairos 文件解析配置（不负责写入，写入时机由调用方决定）
+/// - 导出当前所有配置到 .inlet 文件
+/// - 从 .inlet 文件解析配置（不负责写入，写入时机由调用方决定）
 ///
 /// ## 技术实现
-/// - 文件格式：JSON（内部） + .kairos（扩展名）
+/// - 文件格式：JSON（内部） + .inlet（扩展名）
 /// - 对话框：NSSavePanel / NSOpenPanel（100% 原生）
 /// - 编解码：JSONEncoder / JSONDecoder
 @MainActor
@@ -36,10 +36,10 @@ final class SettingsExportService {
     // MARK: - Constants
 
     /// 文件扩展名
-    private static let fileExtension = "kairos"
+    private static let fileExtension = "inlet"
 
     /// 文件名前缀
-    private static let fileNamePrefix = "Kairos_Settings"
+    private static let fileNamePrefix = "Inlet_Settings"
 
     // MARK: - Export
 
@@ -55,7 +55,7 @@ final class SettingsExportService {
         AppLogger.info("📤 开始导出设置 (包含 API Key: \(includeAPIKeys))")
 
         // 1. 收集当前配置
-        let exportData: KairosExportData
+        let exportData: InletExportData
         do {
             exportData = try collectCurrentSettings(includeAPIKeys: includeAPIKeys)
         } catch {
@@ -131,7 +131,7 @@ final class SettingsExportService {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
 
-            let importData = try decoder.decode(KairosExportData.self, from: jsonData)
+            let importData = try decoder.decode(InletExportData.self, from: jsonData)
 
             AppLogger.info("✅ 设置文件解析成功: \(importData.appControlScenes.count) 个应用场景, \(importData.dnsControlScenes.count) 个 DNS 场景")
             return .success(data: importData)
@@ -145,7 +145,7 @@ final class SettingsExportService {
     // MARK: - Private Methods - Data Collection
 
     /// 收集当前所有配置
-    private func collectCurrentSettings(includeAPIKeys: Bool) throws -> KairosExportData {
+    private func collectCurrentSettings(includeAPIKeys: Bool) throws -> InletExportData {
         let appScenes = try SceneStorage.loadScenes()
         let dnsScenes = try DNSSceneStorage.shared.loadScenes()
         let apiKeys = includeAPIKeys ? APIKeyExportData(from: APIKeyManager.shared) : .empty
@@ -153,7 +153,7 @@ final class SettingsExportService {
 
         AppLogger.debug("收集配置: \(appScenes.count) 个应用场景, \(dnsScenes.count) 个 DNS 场景")
 
-        return KairosExportData(
+        return InletExportData(
             appControlScenes: appScenes,
             dnsControlScenes: dnsScenes,
             apiKeys: apiKeys,
@@ -171,7 +171,7 @@ final class SettingsExportService {
         let panel = NSSavePanel()
 
         // 配置对话框
-        panel.title = L10n.string("导出 Kairos 设置")
+        panel.title = L10n.string("导出 Inlet 设置")
         panel.message = L10n.string("选择保存位置")
         panel.nameFieldLabel = L10n.string("文件名:")
         panel.nameFieldStringValue = generateFileName()
@@ -201,7 +201,7 @@ final class SettingsExportService {
         let panel = NSOpenPanel()
 
         // 配置对话框
-        panel.title = L10n.string("导入 Kairos 设置")
+        panel.title = L10n.string("导入 Inlet 设置")
         panel.message = L10n.string("选择要导入的配置文件")
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
@@ -227,7 +227,7 @@ final class SettingsExportService {
 
     /// 生成导出文件名
     ///
-    /// 格式：Kairos_Settings_20260109_094532.kairos
+    /// 格式：Inlet_Settings_20260109_094532.inlet
     private func generateFileName() -> String {
         let timestamp = Date().formatted(
             Date.FormatStyle()
@@ -263,7 +263,7 @@ extension SettingsExportService {
 
     /// 导入结果
     enum ImportResult {
-        case success(data: KairosExportData)
+        case success(data: InletExportData)
         case cancelled
         case failure(error: Error)
 
@@ -273,7 +273,7 @@ extension SettingsExportService {
         }
 
         /// 获取导入的数据（仅成功时有值）
-        var importedData: KairosExportData? {
+        var importedData: InletExportData? {
             if case .success(let data) = self { return data }
             return nil
         }

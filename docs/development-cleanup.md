@@ -1,50 +1,50 @@
-# Kairos 开发产物清理规则
+# Inlet 开发产物清理规则
 
-本文是 Kairos 开发产物清理的唯一规则来源。它定义清理请求的语义、允许审计的位置、项目归属证据、删除边界和结果报告要求。
+本文是 Inlet 开发产物清理的唯一规则来源。它定义清理请求的语义、允许审计的位置、项目归属证据、删除边界和结果报告要求。
 
-只有用户明确要求清理时才执行。目标是让仓库回到接近“尚未构建”的状态：保留项目输入、用户数据、机器长期状态和 Agent 对话记录，移除能够可靠归属于 Kairos、由开发和验证过程产生且可以重新生成的全部输出。
+只有用户明确要求清理时才执行。目标是让仓库回到接近“尚未构建”的状态：保留项目输入、用户数据、机器长期状态和 Agent 对话记录，移除能够可靠归属于 Inlet、由开发和验证过程产生且可以重新生成的全部输出。
 
 ## 请求语义
 
 ### 清理仓库内开发产物
 
-仅审计当前 Kairos Git 工作树内部、本文件明确列出的可再生产物，不扩展到仓库外目录。
+仅审计当前 Inlet Git 工作树内部、本文件明确列出的可再生产物，不扩展到仓库外目录。
 
 ### 清理当前项目所有开发产物
 
 “清理当前项目所有开发产物”“全面清理当前项目”或含义等价的明确请求，表示：
 
 - 审计当前工作树及本文列出的仓库外位置；
-- 覆盖本次和历史 Agent 会话执行编译、构建、测试、预览、签名、打包及验证留下的 Kairos 产物；
+- 覆盖本次和历史 Agent 会话执行编译、构建、测试、预览、签名、打包及验证留下的 Inlet 产物；
 - 删除能够可靠归属的本地 App、DMG、dSYM、`.xcarchive` 和其他可再生交付物，无论它们是否已经签名或通过验证；
 - 授权删除审计范围内满足本文全部删除条件的内容，无需对同一范围再次请求许可。
 
 授权审计不等于删除所有命中项。无法证明项目归属、安全再生性或数据性质的内容必须保留并报告。
 
-如果当前目录不是 Kairos 的单一 Git 工作树，或者请求可能同时指向其他 clone 或 worktree，必须先明确目标，不能把多个工作树视为同一个项目。
+如果当前目录不是 Inlet 的单一 Git 工作树，或者请求可能同时指向其他 clone 或 worktree，必须先明确目标，不能把多个工作树视为同一个项目。
 
 ### 清理当前项目所有开发和验证残留
 
-该请求包含前述全部范围，并进一步检查为了本地验证而安装或注册的 Kairos App、Helper、LaunchDaemon 和其他机器状态。
+该请求包含前述全部范围，并进一步检查为了本地验证而安装或注册的 Inlet App、Helper、LaunchDaemon 和其他机器状态。
 
-Kairos Helper 使用 `SMAppService` 和系统批准流程。普通文件清理不得注销 Helper、删除已安装 App、修改系统服务、撤销权限或调用提权操作。只有用户明确要求恢复开发验证环境，且能够通过当前实现确认精确、安全的卸载流程时才处理；否则只报告检测到的状态。
+Inlet Helper 使用 `SMAppService` 和系统批准流程。普通文件清理不得注销 Helper、删除已安装 App、修改系统服务、撤销权限或调用提权操作。只有用户明确要求恢复开发验证环境，且能够通过当前实现确认精确、安全的卸载流程时才处理；否则只报告检测到的状态。
 
 ## 当前项目定义
 
-| 项目属性 | Kairos 定义 |
+| 项目属性 | Inlet 定义 |
 |---|---|
 | Git 仓库 | 当前工作树根目录 |
-| Xcode project | `Kairos.xcodeproj` |
-| Scheme | `Kairos` |
-| Targets | `Kairos`、`KairosHelper` |
-| App bundle identifier | `studio.slippindylan.BrewKit.Kairos` |
-| Helper identifier | `studio.slippindylan.BrewKit.Kairos.helper` |
-| DMG 临时前缀 | `kairos-dmg.` |
-| Mihomo 下载临时目录 | `kairos_mihomo_download` |
-| 用户数据 | `~/Library/Application Support/Kairos/`、Kairos 的 UserDefaults 与用户选择的 Mihomo 文件 |
-| 项目专属可再生缓存 | `~/Library/Caches/studio.slippindylan.BrewKit.Kairos/` 及 macOS 为同一完整 bundle identifier 建立的纯缓存 |
+| Xcode project | `Inlet.xcodeproj` |
+| Scheme | `Inlet` |
+| Targets | `Inlet`、`InletHelper` |
+| App bundle identifier | `studio.slippindylan.Inlet` |
+| Helper identifier | `studio.slippindylan.Inlet.helper` |
+| DMG 临时前缀 | `inlet-dmg.` |
+| Mihomo 下载临时目录 | `inlet_mihomo_download` |
+| 用户数据 | `~/Library/Application Support/Inlet/`、Inlet 的 UserDefaults 与用户选择的 Mihomo 文件 |
+| 项目专属可再生缓存 | `~/Library/Caches/studio.slippindylan.Inlet/` 及 macOS 为同一完整 bundle identifier 建立的纯缓存 |
 
-这些标识来自工程配置、源码和受版本控制的脚本。名称相似但标识或工程路径不匹配的内容不属于 Kairos。
+这些标识来自工程配置、源码和受版本控制的脚本。名称相似但标识或工程路径不匹配的内容不属于 Inlet。
 
 ## 仓库内审计范围
 
@@ -72,9 +72,9 @@ DerivedData/
 
 ### Xcode DerivedData
 
-审计 `~/Library/Developer/Xcode/DerivedData/` 中工程名称和构建元数据均能确认属于当前 Kairos 工作树的目录。
+审计 `~/Library/Developer/Xcode/DerivedData/` 中工程名称和构建元数据均能确认属于当前 Inlet 工作树的目录。
 
-不能只根据 `Kairos-` 目录名前缀判断。应优先核对 DerivedData 元数据记录的 project/workspace 绝对路径，并在规范化路径后与当前工作树比较。属于其他 Kairos clone、worktree 或无法解析来源的目录必须保留。
+不能只根据 `Inlet-` 目录名前缀判断。应优先核对 DerivedData 元数据记录的 project/workspace 绝对路径，并在规范化路径后与当前工作树比较。属于其他 Inlet clone、worktree 或无法解析来源的目录必须保留。
 
 ### Xcode Archives
 
@@ -90,15 +90,15 @@ DerivedData/
 
 `/tmp` 通常解析为 `/private/tmp`。统计和删除前必须规范化并去重，不重复计算或删除同一目标，也不得遍历其他用户的 `/private/var/folders`。
 
-Kairos 的强归属证据包括：
+Inlet 的强归属证据包括：
 
-- `Scripts/create-dmg.sh` 创建的 `kairos-dmg.*` 临时目录；
+- `Scripts/create-dmg.sh` 创建的 `inlet-dmg.*` 临时目录；
 - 当前工作树的规范化绝对路径；
-- `Kairos`、`KairosHelper` target/module 的精确构建元数据；
+- `Inlet`、`InletHelper` target/module 的精确构建元数据；
 - 完整 bundle identifier；
 - 当前任务已知的构建、签名、DMG 挂载或验证输出路径。
 
-`kairos_mihomo_download` 也可能来自用户正常运行 Kairos，而非开发验证。只有能确认它是本次或历史开发运行留下的可再生下载缓存，且 Kairos 没有正在使用时才删除；否则保留并报告。
+`inlet_mihomo_download` 也可能来自用户正常运行 Inlet，而非开发验证。只有能确认它是本次或历史开发运行留下的可再生下载缓存，且 Inlet 没有正在使用时才删除；否则保留并报告。
 
 项目名的模糊子串、最近修改时间、临时目录位置或“看起来像缓存”都不能单独证明归属。
 
@@ -106,17 +106,17 @@ Kairos 的强归属证据包括：
 
 可以审计完整 bundle identifier 对应、且不承载用户数据的纯缓存。不得把以下内容当作缓存：
 
-- `~/Library/Application Support/Kairos/` 下的场景、DNS 场景和日志；
-- Kairos UserDefaults，其中可能包含设置和 API Key；
+- `~/Library/Application Support/Inlet/` 下的场景、DNS 场景和日志；
+- Inlet UserDefaults，其中可能包含设置和 API Key；
 - 用户选择的 Mihomo 内核、备份和同目录 staging；
-- 浏览器缓存。Kairos 的网络维护功能可以清理浏览器缓存，但它们不是 Kairos 开发产物；
+- 浏览器缓存。Inlet 的网络维护功能可以清理浏览器缓存，但它们不是 Inlet 开发产物；
 - 任何用户选择、导入或导出的文件。
 
 ### 历史 Agent 开发残留
 
 文件系统通常不能证明某个文件由哪次 Codex、ChatGPT 或其他 Agent 对话创建。“历史 Agent 开发残留”只表示不把候选项限制在本次会话时间范围内；删除仍必须依赖路径、工程元数据、项目标识或脚本前缀等客观证据。
 
-不得按 `Codex`、`ChatGPT`、`Agent`、`Kairos` 或时间范围进行宽泛匹配删除。
+不得按 `Codex`、`ChatGPT`、`Agent`、`Inlet` 或时间范围进行宽泛匹配删除。
 
 ## Agent 对话和工作状态
 
@@ -127,7 +127,7 @@ Agent 对话记录不是开发产物。清理不得扫描、删除或修改：
 - Agent 配置、Skill、认证状态和工具配置；
 - 仓库内 `.engramory-memory/` 及其他项目决策记录。
 
-这些记录即使包含 Kairos 路径、构建命令或历史操作，也只能作为调查线索，不能成为清理目标。
+这些记录即使包含 Inlet 路径、构建命令或历史操作，也只能作为调查线索，不能成为清理目标。
 
 ## 可删除内容
 
@@ -135,20 +135,20 @@ Agent 对话记录不是开发产物。清理不得扫描、删除或修改：
 
 - 仓库内外属于当前工作树的 DerivedData 和 SwiftPM `.build`；
 - 测试结果、覆盖率输出、构建日志和预览产物；
-- 本地生成的 Kairos `.app`、`.dSYM`、`.xcarchive`、DMG 和其他打包输出；
+- 本地生成的 Inlet `.app`、`.dSYM`、`.xcarchive`、DMG 和其他打包输出；
 - 签名、导出和发布验证产生的可再生副本、响应文件、staging、挂载和临时目录；
-- `kairos-dmg.*` 等项目脚本遗留的临时目录；
+- `inlet-dmg.*` 等项目脚本遗留的临时目录；
 - 本文明确列出的项目专属可再生缓存；
-- 能够证明来自开发运行、且不承载用户数据的其他 Kairos 临时文件。
+- 能够证明来自开发运行、且不承载用户数据的其他 Inlet 临时文件。
 
 删除符号链接时只处理链接本身，不跟随链接递归删除其目标。候选目录包含未知挂载点、路径逃逸、权限异常或所有权异常时，停止处理该目标并报告。
 
 ## 禁止删除内容
 
-无论是否与 Kairos 有关，默认不得删除：
+无论是否与 Inlet 有关，默认不得删除：
 
 - 源码、文档、Git 数据和任务开始前的工作区变更；
-- `Kairos.xcodeproj/`、`Config/`、`Package.resolved`、plist、entitlements 和发布自动化；
+- `Inlet.xcodeproj/`、`Config/`、`Package.resolved`、plist、entitlements 和发布自动化；
 - 证书、私钥、真实钥匙串、provisioning profile、Sparkle 私钥、Token、公证凭据和签名配置；
 - `xcuserdata`、断点、个人 scheme 和编辑器状态；
 - Application Support、UserDefaults、场景、API Key、真实运行日志和用户选择的文件；
@@ -158,7 +158,7 @@ Agent 对话记录不是开发产物。清理不得扫描、删除或修改：
 - 其他仓库、clone 或 worktree 的产物；
 - 用途、所有权、项目归属或可再生性无法确认的文件。
 
-普通开发产物清理不得停止 Kairos、Xcode 或其他进程。相关进程仍在运行时，应说明产物可能立即重新生成。
+普通开发产物清理不得停止 Inlet、Xcode 或其他进程。相关进程仍在运行时，应说明产物可能立即重新生成。
 
 ## 输出集中规则
 
@@ -176,7 +176,7 @@ build/
 └── Temp/
 ```
 
-在命令支持的前提下显式设置 `-derivedDataPath`、`-resultBundlePath` 和 `-archivePath`。DMG 脚本的输出路径由调用者指定，调用前必须确认允许覆盖；临时目录继续使用项目专属 `kairos-dmg.` 前缀并由 `trap` 清理。
+在命令支持的前提下显式设置 `-derivedDataPath`、`-resultBundlePath` 和 `-archivePath`。DMG 脚本的输出路径由调用者指定，调用前必须确认允许覆盖；临时目录继续使用项目专属 `inlet-dmg.` 前缀并由 `trap` 清理。
 
 ## 执行流程
 
@@ -212,4 +212,4 @@ build/
 
 总数只能对规范化、去重后的非重叠目标求和。APFS clone、稀疏文件或文件系统记账可能使目录逻辑大小与实际磁盘回收量不同，必须说明统计口径。
 
-完成结论应表述为：所有能够可靠归属于当前 Kairos 工作树、可安全重新生成的开发产物均已清除；共享缓存、Agent 对话和状态、用户数据、机器长期状态以及无法可靠归属的系统记录未处理。不得声称系统中不存在任何 Kairos 痕迹。
+完成结论应表述为：所有能够可靠归属于当前 Inlet 工作树、可安全重新生成的开发产物均已清除；共享缓存、Agent 对话和状态、用户数据、机器长期状态以及无法可靠归属的系统记录未处理。不得声称系统中不存在任何 Inlet 痕迹。

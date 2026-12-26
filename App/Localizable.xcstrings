@@ -254,25 +254,25 @@
         }
       }
     },
-    "该文件不是 Kairos 配置文件": {
+    "该文件不是 Inlet 配置文件": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This is not a Kairos settings file"
+            "value": "This is not a Inlet settings file"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "该文件不是 Kairos 配置文件"
+            "value": "该文件不是 Inlet 配置文件"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "此檔案不是 Kairos 設定檔案"
+            "value": "此檔案不是 Inlet 設定檔案"
           }
         }
       }
@@ -1709,19 +1709,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose the language used by Kairos"
+            "value": "Choose the language used by Inlet"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择 Kairos 使用的界面语言"
+            "value": "选择 Inlet 使用的界面语言"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "選擇 Kairos 使用的介面語言"
+            "value": "選擇 Inlet 使用的介面語言"
           }
         }
       }
@@ -1732,19 +1732,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restart Kairos to Change Language?"
+            "value": "Restart Inlet to Change Language?"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重启 Kairos 以更改语言？"
+            "value": "重启 Inlet 以更改语言？"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新啟動 Kairos 以更改語言？"
+            "value": "重新啟動 Inlet 以更改語言？"
           }
         }
       }
@@ -1755,19 +1755,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kairos will quit and reopen using the selected language."
+            "value": "Inlet will quit and reopen using the selected language."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kairos 将退出并使用所选语言自动重新打开。"
+            "value": "Inlet 将退出并使用所选语言自动重新打开。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kairos 將結束並使用所選語言自動重新開啟。"
+            "value": "Inlet 將結束並使用所選語言自動重新開啟。"
           }
         }
       }
@@ -1893,19 +1893,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import or export Kairos configuration"
+            "value": "Import or export Inlet configuration"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导入或导出 Kairos 配置"
+            "value": "导入或导出 Inlet 配置"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "匯入或匯出 Kairos 設定"
+            "value": "匯入或匯出 Inlet 設定"
           }
         }
       }
@@ -2347,25 +2347,25 @@
         }
       }
     },
-    "登录系统后自动运行 Kairos": {
+    "登录系统后自动运行 Inlet": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run Kairos automatically after login"
+            "value": "Run Inlet automatically after login"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "登录系统后自动运行 Kairos"
+            "value": "登录系统后自动运行 Inlet"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "登入系統後自動執行 Kairos"
+            "value": "登入系統後自動執行 Inlet"
           }
         }
       }
@@ -2991,25 +2991,25 @@
         }
       }
     },
-    "Kairos 所需的系统权限": {
+    "Inlet 所需的系统权限": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "System permissions required by Kairos"
+            "value": "System permissions required by Inlet"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kairos 所需的系统权限"
+            "value": "Inlet 所需的系统权限"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kairos 所需的系統權限"
+            "value": "Inlet 所需的系統權限"
           }
         }
       }
@@ -3037,25 +3037,25 @@
         }
       }
     },
-    "请使用带有效团队签名的 Kairos 安装 Helper": {
+    "请使用带有效团队签名的 Inlet 安装 Helper": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use a team-signed build of Kairos to install the Helper."
+            "value": "Use a team-signed build of Inlet to install the Helper."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请使用带有效团队签名的 Kairos 安装 Helper"
+            "value": "请使用带有效团队签名的 Inlet 安装 Helper"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請使用具備有效團隊簽章的 Kairos 安裝 Helper"
+            "value": "請使用具備有效團隊簽章的 Inlet 安裝 Helper"
           }
         }
       }
@@ -3204,7 +3204,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Helper does not match this version of Kairos"
+            "value": "The Helper does not match this version of Inlet"
           }
         },
         "zh-Hans": {
@@ -7642,48 +7642,48 @@
         }
       }
     },
-    "请前往：系统设置 > 隐私与安全性 > 辅助功能，添加 Kairos": {
+    "请前往：系统设置 > 隐私与安全性 > 辅助功能，添加 Inlet": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open System Settings > Privacy & Security > Accessibility and add Kairos"
+            "value": "Open System Settings > Privacy & Security > Accessibility and add Inlet"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请前往：系统设置 > 隐私与安全性 > 辅助功能，添加 Kairos"
+            "value": "请前往：系统设置 > 隐私与安全性 > 辅助功能，添加 Inlet"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請前往「系統設定」>「隱私權與安全性」>「輔助使用」，並加入 Kairos"
+            "value": "請前往「系統設定」>「隱私權與安全性」>「輔助使用」，並加入 Inlet"
           }
         }
       }
     },
-    "点击「安装 Helper」，然后在系统设置的登录项中允许 Kairos": {
+    "点击「安装 Helper」，然后在系统设置的登录项中允许 Inlet": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Click Install Helper, then allow Kairos in Login Items in System Settings"
+            "value": "Click Install Helper, then allow Inlet in Login Items in System Settings"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "点击「安装 Helper」，然后在系统设置的登录项中允许 Kairos"
+            "value": "点击「安装 Helper」，然后在系统设置的登录项中允许 Inlet"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "按一下「安裝 Helper」，然後在「系統設定」的登入項目中允許 Kairos"
+            "value": "按一下「安裝 Helper」，然後在「系統設定」的登入項目中允許 Inlet"
           }
         }
       }
@@ -9160,25 +9160,25 @@
         }
       }
     },
-    "点击「安装 Helper」，然后在系统设置的登录项与扩展中允许 Kairos": {
+    "点击「安装 Helper」，然后在系统设置的登录项与扩展中允许 Inlet": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Click Install Helper, then allow Kairos in Login Items & Extensions in System Settings"
+            "value": "Click Install Helper, then allow Inlet in Login Items & Extensions in System Settings"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "点击「安装 Helper」，然后在系统设置的登录项与扩展中允许 Kairos"
+            "value": "点击「安装 Helper」，然后在系统设置的登录项与扩展中允许 Inlet"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "按一下「安裝 Helper」，然後在「系統設定」的「登入項目與延伸功能」中允許 Kairos"
+            "value": "按一下「安裝 Helper」，然後在「系統設定」的「登入項目與延伸功能」中允許 Inlet"
           }
         }
       }
@@ -9554,25 +9554,25 @@
         }
       }
     },
-    "Kairos": {
+    "Inlet": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kairos"
+            "value": "Inlet"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kairos"
+            "value": "Inlet"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kairos"
+            "value": "Inlet"
           }
         }
       }
@@ -10083,25 +10083,25 @@
         }
       }
     },
-    "导出 Kairos 设置": {
+    "导出 Inlet 设置": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Export Kairos Settings"
+            "value": "Export Inlet Settings"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导出 Kairos 设置"
+            "value": "导出 Inlet 设置"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "匯出 Kairos 設定"
+            "value": "匯出 Inlet 設定"
           }
         }
       }
@@ -10152,25 +10152,25 @@
         }
       }
     },
-    "导入 Kairos 设置": {
+    "导入 Inlet 设置": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import Kairos Settings"
+            "value": "Import Inlet Settings"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导入 Kairos 设置"
+            "value": "导入 Inlet 设置"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "匯入 Kairos 設定"
+            "value": "匯入 Inlet 設定"
           }
         }
       }
@@ -12085,25 +12085,25 @@
         }
       }
     },
-    "不能控制 Kairos 自身": {
+    "不能控制 Inlet 自身": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kairos cannot control itself"
+            "value": "Inlet cannot control itself"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不能控制 Kairos 自身"
+            "value": "不能控制 Inlet 自身"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "無法控制 Kairos 本身"
+            "value": "無法控制 Inlet 本身"
           }
         }
       }
@@ -12367,7 +12367,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Approve Kairos in System Settings → General → Login Items to take effect"
+            "value": "Approve Inlet in System Settings → General → Login Items to take effect"
           }
         },
         "zh-Hans": {

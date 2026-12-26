@@ -1,4 +1,4 @@
-# Kairos 开发与发布
+# Inlet 开发与发布
 
 ## 环境
 
@@ -7,11 +7,11 @@
 - Apple Silicon；app 与 Helper 均只构建 `arm64`
 - Node.js，用于仓库内零依赖的发布与通知自动化测试
 
-工程包含 `Kairos` app 和 `KairosHelper` command-line tool 两个 target。CI 和 Xcode 使用仓库内共享的 `Kairos` scheme。Swift Package Manager 锁定 Sparkle 2；`Package.resolved` 必须提交。
+工程包含 `Inlet` app 和 `InletHelper` command-line tool 两个 target。CI 和 Xcode 使用仓库内共享的 `Inlet` scheme。Swift Package Manager 锁定 Sparkle 2；`Package.resolved` 必须提交。
 
 ## 本地开发
 
-打开 `Kairos.xcodeproj`，选择 `Kairos` scheme 和 My Mac。app 与 Helper 的 Debug 和 Release 都保留原团队配置；Debug 使用 Manual 与本地临时签名（Sign to Run Locally），无需登录 Apple ID 或安装开发证书；Release 的签名设置及 CI 证书覆盖方式保持独立。
+打开 `Inlet.xcodeproj`，选择 `Inlet` scheme 和 My Mac。app 与 Helper 的 Debug 和 Release 都保留原团队配置；Debug 使用 Manual 与本地临时签名（Sign to Run Locally），无需登录 Apple ID 或安装开发证书；Release 的签名设置及 CI 证书覆盖方式保持独立。
 
 - `⌘⇧K`：清理构建产物；签名及 scheme 配置仍会保留。
 - `⌘R`：使用 Debug 构建并运行应用，适合查看菜单栏气泡与调试 UI。
@@ -24,8 +24,8 @@
 
 ```bash
 xcodebuild build \
-  -project Kairos.xcodeproj \
-  -scheme Kairos \
+  -project Inlet.xcodeproj \
+  -scheme Inlet \
   -configuration Release \
   -destination 'generic/platform=macOS' \
   -derivedDataPath build/DerivedData-Release \
@@ -36,7 +36,7 @@ xcodebuild build \
   CODE_SIGN_IDENTITY=""
 ```
 
-产物位于 `build/DerivedData-Release/Build/Products/Release/Kairos.app`。该构建不能验证真实 Helper 注册、macOS 批准或 XPC 签名互信。
+产物位于 `build/DerivedData-Release/Build/Products/Release/Inlet.app`。该构建不能验证真实 Helper 注册、macOS 批准或 XPC 签名互信。
 
 ## 自动化验证
 
@@ -54,7 +54,7 @@ node --test .github/scripts/*.test.mjs
 
 当前仓库没有 XCTest target。Swift 行为变更由应用编译、独立 Swift 回归检查与必要的手动功能验证共同覆盖；不要把 Node 自动化测试描述为应用逻辑测试。
 
-macOS CI 使用统一入口编译并运行离线逻辑回归，不启动 Kairos、不请求外部网络或执行提权操作。命令需要 macOS 26+、Apple Silicon 和 Xcode 26+；可指定一个或多个检查名称：
+macOS CI 使用统一入口编译并运行离线逻辑回归，不启动 Inlet、不请求外部网络或执行提权操作。命令需要 macOS 26+、Apple Silicon 和 Xcode 26+；可指定一个或多个检查名称：
 
 ```bash
 bash Scripts/run-swift-regressions.sh
@@ -91,7 +91,7 @@ bash Scripts/run-swift-regressions.sh WindowCoordinator
 
 测试使用拦截原生显示与关闭操作的 Popover，不显示真实界面。箭头定位、实际菜单点击、外部点击及文件选择交互仍需手动验收。
 
-原生气泡布局回归检查验证首次打开、结果展开、紧凑工具、返回及重新打开后的内容尺寸和安全区；诊断窗口完全透明，不启动 Kairos 或网络服务：
+原生气泡布局回归检查验证首次打开、结果展开、紧凑工具、返回及重新打开后的内容尺寸和安全区；诊断窗口完全透明，不启动 Inlet 或网络服务：
 
 ```bash
 bash Scripts/run-swift-regressions.sh PopoverContentLayout
@@ -146,7 +146,7 @@ bash Scripts/run-swift-regressions.sh AppControl SceneApplicationSelection Mihom
 按改动选择最小验证：
 
 - 纯文档：链接/路径检查、Markdown 基础检查、`git diff --check`。
-- Swift、plist、entitlements 或 Xcode 工程：构建 `Kairos` scheme；Helper 改动还需检查嵌入产物和 LaunchDaemon plist。
+- Swift、plist、entitlements 或 Xcode 工程：构建 `Inlet` scheme；Helper 改动还需检查嵌入产物和 LaunchDaemon plist。
 - `.github/scripts/`、release manifest 或 workflow：运行全部 Node 测试、DMG shell 语法和 manifest 校验。
 - 场景、存储或设置导入：覆盖首次启动、已有数据、损坏数据、旧版本和未知未来版本。
 - UI：完成编译；仅在用户提供截图或明确要求时启动应用做视觉验收。
@@ -190,6 +190,6 @@ Scripts/create-dmg.sh --help
 
 ## 开发产物与安全清理
 
-清理请求语义、仓库内外范围、Kairos 归属判定、Agent 对话保护、开发安装边界和空间报告要求统一见 [Kairos 开发产物清理规则](development-cleanup.md)。
+清理请求语义、仓库内外范围、Inlet 归属判定、Agent 对话保护、开发安装边界和空间报告要求统一见 [Inlet 开发产物清理规则](development-cleanup.md)。
 
-本文前述构建命令生成 `build/DerivedData-Release/`；`Scripts/create-dmg.sh` 生成调用者指定的 DMG，并在正常或异常退出时清理 `kairos-dmg.*` staging。实际输出路径仍以执行的命令和脚本参数为准。
+本文前述构建命令生成 `build/DerivedData-Release/`；`Scripts/create-dmg.sh` 生成调用者指定的 DMG，并在正常或异常退出时清理 `inlet-dmg.*` staging。实际输出路径仍以执行的命令和脚本参数为准。

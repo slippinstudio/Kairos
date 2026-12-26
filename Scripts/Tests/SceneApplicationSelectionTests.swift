@@ -17,7 +17,7 @@ struct SceneApplicationSelectionTests {
         precondition(AppControlPresentation.name(for: "com.example.Editor") == "com.example.Editor")
         precondition(AppControlPresentation.name(for: "~/Downloads/My Editor.app") == "My Editor")
 
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Kairos-AppSelection-\(UUID().uuidString)")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Inlet-AppSelection-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let service = AppControlService(permissionManager: nil)
         var references: [String] = []

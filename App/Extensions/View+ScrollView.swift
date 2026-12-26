@@ -1,6 +1,6 @@
 //
 //  View+ScrollView.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2026/01/07.
 //  SwiftUI scroll view with AppKit overlay-scroller configuration
@@ -17,14 +17,14 @@ import AppKit
 ///
 /// Usage:
 /// ```swift
-/// KairosScrollView {
+/// InletScrollView {
 ///     VStack(alignment: .leading, spacing: 24) {
 ///         // Content
 ///     }
 ///     .padding()
 /// }
 /// ```
-struct KairosScrollView<Content: View>: View {
+struct InletScrollView<Content: View>: View {
     private let showsVerticalScroller: Bool
     private let showsHorizontalScroller: Bool
     private let content: Content

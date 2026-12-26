@@ -1,6 +1,6 @@
 //
 //  PermissionManager.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2025/12/29.
 //
@@ -34,9 +34,9 @@ enum PermissionType {
     var guideText: String {
         switch self {
         case .accessibility:
-            return L10n.string("请前往：系统设置 > 隐私与安全性 > 辅助功能，添加 Kairos")
+            return L10n.string("请前往：系统设置 > 隐私与安全性 > 辅助功能，添加 Inlet")
         case .helperTool:
-            return L10n.string("点击「安装 Helper」，然后在系统设置的登录项与扩展中允许 Kairos")
+            return L10n.string("点击「安装 Helper」，然后在系统设置的登录项与扩展中允许 Inlet")
         }
     }
 }
@@ -74,7 +74,7 @@ enum PermissionStatus {
 
     var detailText: String {
         switch self {
-        case .helper(.unsupportedSigning): L10n.string("请使用带有效团队签名的 Kairos 安装 Helper")
+        case .helper(.unsupportedSigning): L10n.string("请使用带有效团队签名的 Inlet 安装 Helper")
         case .helper(.requiresApproval): L10n.string("Helper 已注册，请在系统设置的登录项中批准")
         case .helper(.enabledUnhealthy(let reason)): reason ?? L10n.string("点击「检查 Helper」重新验证连接")
         default: isGranted ? type.description : type.guideText
@@ -130,7 +130,7 @@ final class PermissionManager {
         let wasAccessible = accessibilityGranted
         accessibilityGranted = checkAccessibility()
         if !wasAccessible && accessibilityGranted {
-            NotificationCenter.default.post(name: .kairosAccessibilityDidGrant, object: nil)
+            NotificationCenter.default.post(name: .inletAccessibilityDidGrant, object: nil)
         }
         DNSManager.shared.validateHelperIfNeeded()
     }
@@ -167,7 +167,7 @@ final class PermissionManager {
 
     // MARK: - 打印权限状态（调试用）
     func printStatus() {
-        AppLogger.info("=== Kairos 权限状态 ===")
+        AppLogger.info("=== Inlet 权限状态 ===")
         for permission in permissions {
             let status = permission.isGranted ? "✅" : "❌"
             AppLogger.info("\(status) \(permission.type.displayName): \(permission.statusText)")
@@ -186,5 +186,5 @@ final class PermissionManager {
 }
 
 extension Notification.Name {
-    static let kairosAccessibilityDidGrant = Notification.Name("Kairos.AccessibilityDidGrant")
+    static let inletAccessibilityDidGrant = Notification.Name("Inlet.AccessibilityDidGrant")
 }

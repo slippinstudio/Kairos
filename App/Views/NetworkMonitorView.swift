@@ -1,6 +1,6 @@
 //
 //  NetworkMonitorView.swift
-//  Kairos
+//  Inlet
 //
 //  Created by SlippinDylan on 2025/12/25.
 //
@@ -65,7 +65,7 @@ struct NetworkMonitorView: View {
     }
 
     var body: some View {
-        KairosScrollView {
+        InletScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 currentNetworkSection
 
